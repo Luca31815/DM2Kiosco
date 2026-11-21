@@ -23,19 +23,28 @@ export function normalizeResumenMensual(raw, periodoYm) {
   )
   const gananciaMes = toNumber(kioscoRaw.ganancia_estimada_mes, 0)
   const ventasMes = toNumber(kioscoRaw.ventas_mes, 0)
+  const reservasMes = toNumber(kioscoRaw.reservas_mes, 0)
+  const ingresosKioscoMes =
+    kioscoRaw.ingresos_kiosco_mes !== undefined && kioscoRaw.ingresos_kiosco_mes !== null
+      ? toNumber(kioscoRaw.ingresos_kiosco_mes, 0)
+      : Math.round((ventasMes + reservasMes) * 100) / 100
   const comprasMes = toNumber(kioscoRaw.compras_mes, 0)
   const netoCajaMes =
     kioscoRaw.neto_caja_mes !== undefined && kioscoRaw.neto_caja_mes !== null
       ? toNumber(kioscoRaw.neto_caja_mes, 0)
-      : Math.round((ventasMes - comprasMes) * 100) / 100
+      : Math.round((ingresosKioscoMes - comprasMes) * 100) / 100
   const coberturaSueldoCajaPct =
-    sueldoObj > 0
-      ? Math.round((Math.max(0, netoCajaMes) / sueldoObj) * 10000) / 100
-      : 0
+    kioscoRaw.cobertura_sueldo_caja_pct !== undefined && kioscoRaw.cobertura_sueldo_caja_pct !== null
+      ? toNumber(kioscoRaw.cobertura_sueldo_caja_pct, 0)
+      : sueldoObj > 0
+        ? Math.round((Math.max(0, netoCajaMes) / sueldoObj) * 10000) / 100
+        : 0
 
   const kiosco_mes = {
     ...kioscoRaw,
     ventas_mes: ventasMes,
+    reservas_mes: reservasMes,
+    ingresos_kiosco_mes: ingresosKioscoMes,
     compras_mes: comprasMes,
     neto_caja_mes: netoCajaMes,
     ganancia_estimada_mes: gananciaMes,

@@ -443,12 +443,14 @@ const IngresosSection = ({
             </p>
           </div>
           <div>
-            <span className="text-xs text-slate-400">Neto Kiosco (Ventas − Compras)</span>
+            <span className="text-xs text-slate-400">Neto Kiosco (Ventas + Reservas − Compras)</span>
             <p
               className={`font-display text-lg font-bold tabular-nums mt-0.5 ${
                 toNumber(
                   resumen.kiosco_mes.neto_caja_mes,
-                  toNumber(resumen.kiosco_mes.ventas_mes, 0) - toNumber(resumen.kiosco_mes.compras_mes, 0)
+                  toNumber(resumen.kiosco_mes.ventas_mes, 0) +
+                    toNumber(resumen.kiosco_mes.reservas_mes, 0) -
+                    toNumber(resumen.kiosco_mes.compras_mes, 0)
                 ) >= 0
                   ? 'text-blue-300'
                   : 'text-rose-300'
@@ -457,7 +459,9 @@ const IngresosSection = ({
               {formatARS(
                 toNumber(
                   resumen.kiosco_mes.neto_caja_mes,
-                  toNumber(resumen.kiosco_mes.ventas_mes, 0) - toNumber(resumen.kiosco_mes.compras_mes, 0)
+                  toNumber(resumen.kiosco_mes.ventas_mes, 0) +
+                    toNumber(resumen.kiosco_mes.reservas_mes, 0) -
+                    toNumber(resumen.kiosco_mes.compras_mes, 0)
                 )
               )}
             </p>

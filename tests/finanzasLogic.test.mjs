@@ -483,3 +483,36 @@ test('ajustesAumento: computeDailyAdjustedName, extractItemVariation and motivos
   assert.equal(varSinCambio.hasDiff, false)
   assert.equal(varSinCambio.delta, 0)
 })
+
+test('normalizeResumenMensual & objetivosMeta: include cobros de reservas in neto_caja_mes matching Reportes', () => {
+  const res = normalizeResumenMensual(
+    {
+      config: { periodo_ym: '2026-11', sueldo_kiosco_objetivo: 250000 },
+      kiosco_mes: {
+        ventas_mes: 2717371.99,
+        reservas_mes: 287096,
+        compras_mes: 2536343,
+      },
+    },
+    '2026-11'
+  )
+
+  assert.equal(res.kiosco_mes.reservas_mes, 287096)
+  assert.equal(res.kiosco_mes.ingresos_kiosco_mes, 3004467.99)
+  assert.equal(res.kiosco_mes.neto_caja_mes, 468124.99)
+  assert.equal(res.kiosco_mes.cobertura_sueldo_caja_pct, 187.25)
+
+  const evalSueldo = evaluateObjetivoProgress(
+    { tipo: 'sueldo_kiosco', monto_objetivo: 250000 },
+    res
+  )
+  assert.equal(evalSueldo.actual, 468124.99)
+  assert.equal(evalSueldo.cumplido, true)
+  assert.equal(evalSueldo.pct, 187.25)
+
+  const evalVentas = evaluateObjetivoProgress(
+    { tipo: 'ventas_kiosco', monto_objetivo: 3500000 },
+    res
+  )
+  assert.equal(evalVentas.actual, 3004467.99)
+})

@@ -43,8 +43,9 @@ const ObjetivosSectionCard = ({ resumen, periodoYm, onSaveObjetivos }) => {
 
   const gananciaMes = toNumber(kiosco_mes.ganancia_estimada_mes, 0)
   const ventasMes = toNumber(kiosco_mes.ventas_mes, 0)
+  const reservasMes = toNumber(kiosco_mes.reservas_mes, 0)
   const comprasMes = toNumber(kiosco_mes.compras_mes, 0)
-  const netoCajaMes = toNumber(kiosco_mes.neto_caja_mes, ventasMes - comprasMes)
+  const netoCajaMes = toNumber(kiosco_mes.neto_caja_mes, ventasMes + reservasMes - comprasMes)
   const proyCierre = toNumber(kiosco_mes.proyeccion_cierre, 0)
   const retirosMes = toNumber(kiosco_mes.retiros_mes, 0)
 
@@ -170,7 +171,7 @@ const ObjetivosSectionCard = ({ resumen, periodoYm, onSaveObjetivos }) => {
       {/* Kiosco Real Cashflow Strip (3 compact cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-          <span className="text-xs text-slate-400">Neto real del mes (Ventas − Compras)</span>
+          <span className="text-xs text-slate-400">Neto real del mes (Ventas + Reservas − Compras)</span>
           <p
             className={`font-display text-xl font-bold mt-1 tabular-nums ${
               netoCajaMes >= 0 ? 'text-emerald-300' : 'text-rose-300'
@@ -179,7 +180,9 @@ const ObjetivosSectionCard = ({ resumen, periodoYm, onSaveObjetivos }) => {
             {formatARS(netoCajaMes)}
           </p>
           <span className="text-[11px] text-slate-400 block mt-1 tabular-nums">
-            Ventas {formatCompactARS(ventasMes)} − Compras {formatCompactARS(comprasMes)}
+            Ventas {formatCompactARS(ventasMes)}
+            {reservasMes > 0 ? ` + Reservas ${formatCompactARS(reservasMes)}` : ''} − Compras{' '}
+            {formatCompactARS(comprasMes)}
           </span>
         </div>
 

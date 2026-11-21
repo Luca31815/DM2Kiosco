@@ -5,19 +5,19 @@ let objSeq = 0
 export const OBJETIVO_TIPOS = [
   {
     value: 'sueldo_kiosco',
-    label: 'Sueldo / Retiro Kiosco (Ventas − Compras)',
+    label: 'Sueldo / Retiro Kiosco (Ventas + Reservas − Compras)',
     shortLabel: 'Sueldo Kiosco',
-    description: 'Mide cuánto te queda de caja real en el kiosco (Ventas − Compras) frente a tu meta de sueldo o retiro.',
+    description: 'Mide cuánto te queda de caja real en el kiosco (Ventas + Reservas − Compras) frente a tu meta de sueldo o retiro.',
     placeholder: 'Ej: Sueldo de Luca',
     inverse: false,
     isManual: false,
   },
   {
     value: 'ventas_kiosco',
-    label: 'Facturación / Ventas del Kiosco',
+    label: 'Facturación / Ventas + Reservas del Kiosco',
     shortLabel: 'Ventas Kiosco',
-    description: 'Compara el total facturado en ventas del kiosco este mes contra el objetivo de facturación.',
-    placeholder: 'Ej: Meta de ventas noviembre',
+    description: 'Compara el total ingresado en ventas y cobros de reservas del kiosco este mes contra tu objetivo.',
+    placeholder: 'Ej: Meta de ingresos noviembre',
     inverse: false,
     isManual: false,
   },
@@ -127,12 +127,17 @@ export function evaluateObjetivoProgress(objetivo, resumen) {
   if (meta.value === 'sueldo_kiosco') {
     actual = toNumber(
       kiosco.neto_caja_mes,
-      toNumber(kiosco.ventas_mes, 0) - toNumber(kiosco.compras_mes, 0)
+      toNumber(kiosco.ventas_mes, 0) +
+        toNumber(kiosco.reservas_mes, 0) -
+        toNumber(kiosco.compras_mes, 0)
     )
-    metricHint = 'Medido sobre Ventas − Compras del kiosco'
+    metricHint = 'Medido sobre Ventas + Reservas − Compras del kiosco'
   } else if (meta.value === 'ventas_kiosco') {
-    actual = toNumber(kiosco.ventas_mes, 0)
-    metricHint = 'Medido sobre facturación del kiosco'
+    actual = toNumber(
+      kiosco.ingresos_kiosco_mes,
+      toNumber(kiosco.ventas_mes, 0) + toNumber(kiosco.reservas_mes, 0)
+    )
+    metricHint = 'Medido sobre Ventas + Reservas del kiosco'
   } else if (meta.value === 'margen_kiosco') {
     actual = toNumber(kiosco.ganancia_estimada_mes, 0)
     metricHint = 'Medido sobre margen de productos vendidos'

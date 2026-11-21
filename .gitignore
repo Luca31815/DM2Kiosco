@@ -38,3 +38,4 @@ escaped_*.json
 *.cjs
 *.log
 *.root_backup
+reporte-doctor*.json
