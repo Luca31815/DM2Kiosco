@@ -90,6 +90,30 @@ export const finanzasApi = {
       p_payload: payload,
     })
   },
+
+  async aplicarAumentoGasto(payload = {}) {
+    return callRpc('fn_finanzas_aplicar_aumento_gasto', {
+      p_payload: payload,
+    })
+  },
+
+  async aplicarAumentoDeuda(payload = {}) {
+    return callRpc('fn_finanzas_aplicar_aumento_deuda', {
+      p_payload: payload,
+    })
+  },
+
+  async registrarPagoDeuda(payload = {}) {
+    return callRpc('fn_finanzas_registrar_pago_deuda', {
+      p_payload: payload,
+    })
+  },
+
+  async aplicarAumentoIngreso(payload = {}) {
+    return callRpc('fn_finanzas_aplicar_aumento_ingreso', {
+      p_payload: payload,
+    })
+  },
 }
 
 export default finanzasApi

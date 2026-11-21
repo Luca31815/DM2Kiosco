@@ -32,6 +32,13 @@ import {
   evaluateObjetivoProgress,
   computeSueldoKioscoFromObjetivos,
 } from '../src/finanzas/utils/objetivosMeta.js'
+import {
+  getMotivoLabel,
+  calculateAdjustedAmount,
+  calculateDebtAdjustmentPreview,
+  computeDailyAdjustedName,
+  extractItemVariation,
+} from '../src/finanzas/utils/ajustesAumento.js'
 
 test('formatters: shiftPeriodoYM handles year boundaries', () => {
   assert.equal(shiftPeriodoYM('2026-01', -1), '2025-12')
@@ -383,4 +390,96 @@ test('objetivosMeta: evaluateObjetivoProgress handles all 6 goal types and inver
   assert.equal(rManual.actual, 150000)
   assert.equal(rManual.pct, 30)
   assert.equal(rManual.faltante, 350000)
+})
+
+test('ajustesAumento: calculateAdjustedAmount handles percentage, fixed delta, new amount, and zero clamping', () => {
+  const pctUp = calculateAdjustedAmount({ base: 190000, modo: 'porcentaje', valor: 15 })
+  assert.equal(pctUp.anterior, 190000)
+  assert.equal(pctUp.nuevo, 218500)
+  assert.equal(pctUp.delta, 28500)
+  assert.equal(pctUp.pct, 15)
+
+  const pctDown = calculateAdjustedAmount({ base: 100000, modo: 'porcentaje', valor: -5 })
+  assert.equal(pctDown.nuevo, 95000)
+  assert.equal(pctDown.delta, -5000)
+  assert.equal(pctDown.pct, -5)
+
+  const fixedUp = calculateAdjustedAmount({ base: 190000, modo: 'monto_fijo', valor: 15000 })
+  assert.equal(fixedUp.nuevo, 205000)
+  assert.equal(fixedUp.delta, 15000)
+  assert.equal(fixedUp.pct, 7.89)
+
+  const exactNew = calculateAdjustedAmount({ base: 200000, modo: 'nuevo_monto', valor: 220000 })
+  assert.equal(exactNew.nuevo, 220000)
+  assert.equal(exactNew.delta, 20000)
+  assert.equal(exactNew.pct, 10)
+
+  const clamped = calculateAdjustedAmount({ base: 10000, modo: 'monto_fijo', valor: -25000 })
+  assert.equal(clamped.nuevo, 0)
+  assert.equal(clamped.delta, -10000)
+})
+
+test('ajustesAumento: calculateDebtAdjustmentPreview handles cuota increase and saldo interest modes accurately', () => {
+  const deudaReal = {
+    monto_total: 3684001,
+    cuotas_totales: 12,
+    cuotas_pagadas: 3,
+    monto_cuota: 307000,
+    saldo_pendiente: 2763000,
+  }
+
+  const cuotaMode = calculateDebtAdjustmentPreview({
+    deuda: deudaReal,
+    modoDeuda: 'aumentar_cuota',
+    modo: 'porcentaje',
+    valor: 10,
+  })
+  assert.equal(cuotaMode.cuotasRestantes, 9)
+  assert.equal(cuotaMode.cuotaAnterior, 307000)
+  assert.equal(cuotaMode.cuotaNueva, 337700)
+  assert.equal(cuotaMode.deltaCuota, 30700)
+  assert.equal(cuotaMode.deltaSaldo, 276300)
+  assert.equal(cuotaMode.saldoNuevo, 3039300)
+
+  const saldoMode = calculateDebtAdjustmentPreview({
+    deuda: deudaReal,
+    modoDeuda: 'sumar_interes_saldo',
+    modo: 'monto_fijo',
+    valor: 90000,
+  })
+  assert.equal(saldoMode.saldoAnterior, 2763000)
+  assert.equal(saldoMode.saldoNuevo, 2853000)
+  assert.equal(saldoMode.deltaSaldo, 90000)
+  assert.equal(saldoMode.cuotaNueva, 317000)
+  assert.equal(saldoMode.deltaCuota, 10000)
+})
+
+test('ajustesAumento: computeDailyAdjustedName, extractItemVariation and motivos helpers', () => {
+  const renamed = computeDailyAdjustedName({
+    nombre: 'Comida ($10.000/día × 30d)',
+    montoNuevo: 360000,
+  })
+  assert.equal(renamed, 'Comida ($12.000/día × 30d)')
+  assert.equal(computeDailyAdjustedName({ nombre: 'IOMA', montoNuevo: 218500 }), null)
+
+  assert.equal(getMotivoLabel('vencimiento_mora', 'gasto'), 'Fin de vencimiento / mora')
+  assert.equal(getMotivoLabel('intereses', 'deuda'), 'Intereses por mora / punitorios')
+  assert.equal(getMotivoLabel('paritaria', 'ingreso'), 'Paritaria / aumento salarial')
+
+  const varConRecargo = extractItemVariation({
+    monto_esperado: 190000,
+    monto_real: 205000,
+    monto_recargo: 15000,
+    motivo_ajuste: 'Fin de vencimiento / mora',
+    historial_ajustes: [{ delta: 15000 }],
+  })
+  assert.equal(varConRecargo.hasDiff, true)
+  assert.equal(varConRecargo.delta, 15000)
+  assert.equal(varConRecargo.pct, 7.89)
+  assert.equal(varConRecargo.recargo, 15000)
+  assert.equal(varConRecargo.motivoLabel, 'Fin de vencimiento / mora')
+
+  const varSinCambio = extractItemVariation({ monto_esperado: 190000, monto_real: 190000 })
+  assert.equal(varSinCambio.hasDiff, false)
+  assert.equal(varSinCambio.delta, 0)
 })

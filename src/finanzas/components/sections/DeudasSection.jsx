@@ -10,10 +10,12 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  TrendingUp,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { formatARS, formatDateAR, getTodayISOAR, toNumber } from '../../utils/formatters'
 import { filterDeudas } from '../../utils/finanzasFilters'
+import { MOTIVOS_RECARGO_PAGO_DEUDA } from '../../utils/ajustesAumento'
 import {
   SectionHeader,
   StatusBadge,
@@ -23,6 +25,7 @@ import {
   EmptyState,
   ConfirmDeleteButton,
 } from '../ui/Primitives'
+import { AjusteAumentoPanel, HistorialAjustesList } from '../ui/AjusteAumentoPanel'
 
 const EMPTY_ARRAY = []
 
@@ -43,7 +46,13 @@ const createEmptyDeuda = () => ({
   notas: '',
 })
 
-const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
+const DeudasSection = ({
+  resumen,
+  periodoYm,
+  onCrudDeuda,
+  onAplicarAumentoDeuda,
+  onRegistrarPagoDeuda,
+}) => {
   const [filterEstado, setFilterEstado] = useState('activa')
   const [filterAmbito, setFilterAmbito] = useState('todos')
 
@@ -54,9 +63,14 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
   // Inline payment registration drawer inside a debt card
   const [payingDeudaId, setPayingDeudaId] = useState(null)
   const [pagoMonto, setPagoMonto] = useState('')
+  const [pagoRecargo, setPagoRecargo] = useState('0')
+  const [pagoMotivoRecargo, setPagoMotivoRecargo] = useState(MOTIVOS_RECARGO_PAGO_DEUDA[0])
   const [pagoCuotaNum, setPagoCuotaNum] = useState('')
   const [pagoFecha, setPagoFecha] = useState(getTodayISOAR)
   const [pagoNotas, setPagoNotas] = useState('')
+
+  // Inline increase / interest adjustment drawer
+  const [adjustingDeudaId, setAdjustingDeudaId] = useState(null)
 
   // Expanded payment history per debt
   const [expandedHistoryId, setExpandedHistoryId] = useState(null)
@@ -116,7 +130,10 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
     if (resumen.deudas.total_pagado_mes !== undefined && resumen.deudas.total_pagado_mes !== null) {
       return toNumber(resumen.deudas.total_pagado_mes, 0)
     }
-    return pagosMes.reduce((acc, p) => acc + toNumber(p.monto_pagado, 0), 0)
+    return pagosMes.reduce(
+      (acc, p) => acc + toNumber(p.monto_pagado, 0) + toNumber(p.monto_recargo, 0),
+      0
+    )
   }, [resumen.deudas.total_pagado_mes, pagosMes])
 
   const openNewDeuda = () => {
@@ -213,8 +230,11 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
   }
 
   const openPaymentDrawer = (d) => {
+    setAdjustingDeudaId(null)
     setPayingDeudaId(d.id)
     setPagoMonto(String(toNumber(d.monto_cuota, d.saldo_pendiente)))
+    setPagoRecargo('0')
+    setPagoMotivoRecargo(MOTIVOS_RECARGO_PAGO_DEUDA[0])
     setPagoCuotaNum(String(toNumber(d.cuotas_pagadas, 0) + 1))
     setPagoFecha(getTodayISOAR())
     setPagoNotas('')
@@ -222,21 +242,30 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
 
   const handleRegistrarPago = async (e, deuda) => {
     e.preventDefault()
-    const montoNum = toNumber(pagoMonto, -1)
-    if (montoNum <= 0) {
+    const capitalNum = toNumber(pagoMonto, -1)
+    const recargoNum = Math.max(0, toNumber(pagoRecargo, 0))
+    if (capitalNum < 0 || capitalNum + recargoNum <= 0) {
       toast.error('El monto del pago debe ser mayor a 0.')
       return
     }
     setSaving(true)
     try {
-      await onCrudDeuda('registrar_pago', {
+      const payload = {
         deuda_id: deuda.id,
         periodo_ym: periodoYm,
         numero_cuota: parseInt(pagoCuotaNum, 10) || toNumber(deuda.cuotas_pagadas, 0) + 1,
-        monto_pagado: montoNum,
+        monto_capital: capitalNum,
+        monto_pagado: capitalNum,
+        monto_recargo: recargoNum,
+        motivo_recargo: recargoNum > 0 ? pagoMotivoRecargo : null,
         fecha_pago: pagoFecha || getTodayISOAR(),
         notas: pagoNotas.trim() || null,
-      })
+      }
+      if (typeof onRegistrarPagoDeuda === 'function') {
+        await onRegistrarPagoDeuda(payload)
+      } else {
+        await onCrudDeuda('registrar_pago', payload)
+      }
       setPayingDeudaId(null)
       setExpandedHistoryId(deuda.id)
     } finally {
@@ -580,8 +609,12 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
             const totales = Math.max(1, toNumber(d.cuotas_totales, 1))
             const pct = Math.min(100, (pagadas / totales) * 100)
             const isPaying = payingDeudaId === d.id
+            const isAdjusting = adjustingDeudaId === d.id
             const isHistoryOpen = expandedHistoryId === d.id
             const pagosEstaDeuda = pagosPorDeuda.get(d.id) || EMPTY_ARRAY
+            const recargoMes = toNumber(d.recargo_este_mes, 0)
+            const capitalPreview = Math.max(0, toNumber(pagoMonto, 0))
+            const recargoPreview = Math.max(0, toNumber(pagoRecargo, 0))
 
             return (
               <div key={d.id} className="glass-card rounded-3xl p-5 space-y-4">
@@ -611,6 +644,11 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
                       {d.cuota_pagada_este_mes && d.estado !== 'pagada' && (
                         <StatusBadge variant="positive">
                           Cuota {periodoYm} pagada ({formatARS(d.pagado_este_mes)})
+                        </StatusBadge>
+                      )}
+                      {recargoMes > 0 && (
+                        <StatusBadge variant="warning">
+                          +{formatARS(recargoMes)} recargo {periodoYm}
                         </StatusBadge>
                       )}
                     </div>
@@ -660,6 +698,20 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
                       </button>
                     )}
 
+                    {d.estado !== 'pagada' && typeof onAplicarAumentoDeuda === 'function' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayingDeudaId(null)
+                          setAdjustingDeudaId(isAdjusting ? null : d.id)
+                        }}
+                        className="btn-secondary text-xs text-amber-200 border-amber-500/35 hover:bg-amber-500/15"
+                      >
+                        <TrendingUp className="h-4 w-4 text-amber-400" />
+                        <span>Aumento / Interés</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => setExpandedHistoryId(isHistoryOpen ? null : d.id)}
@@ -693,77 +745,151 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
                   </div>
                 </div>
 
+                {isAdjusting && typeof onAplicarAumentoDeuda === 'function' && (
+                  <AjusteAumentoPanel
+                    idPrefix={`deu-adj-${d.id}`}
+                    contexto="deuda"
+                    titulo={`Aumentar cuota o sumar intereses: ${d.acreedor} · ${d.concepto}`}
+                    deuda={d}
+                    periodoYm={periodoYm}
+                    onApply={async (adj) => {
+                      await onAplicarAumentoDeuda({
+                        deuda_id: d.id,
+                        modo_deuda: adj.modoDeuda,
+                        modo: adj.modo,
+                        valor: adj.valor,
+                        motivo_tipo: adj.motivoTipo,
+                        motivo_label: adj.motivoLabel,
+                        nota: adj.nota,
+                      })
+                      setAdjustingDeudaId(null)
+                    }}
+                    onCancel={() => setAdjustingDeudaId(null)}
+                  />
+                )}
+
                 {/* Inline Payment Registration Panel */}
                 {isPaying && (
                   <form
                     onSubmit={(e) => handleRegistrarPago(e, d)}
-                    className="p-4 rounded-2xl bg-slate-950/75 border border-emerald-500/35 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+                    className="p-4 rounded-2xl bg-slate-950/75 border border-emerald-500/35 space-y-3"
                   >
-                    <div className="sm:col-span-3">
-                      <label htmlFor={`pag-mon-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
-                        Monto pagado (ARS)
-                      </label>
-                      <input
-                        id={`pag-mon-${d.id}`}
-                        type="number"
-                        min="1"
-                        step="any"
-                        required
-                        value={pagoMonto}
-                        onChange={(e) => setPagoMonto(e.target.value)}
-                        className="input-field tabular-nums"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-3">
+                        <label htmlFor={`pag-mon-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
+                          Cuota / Capital (ARS)
+                        </label>
+                        <input
+                          id={`pag-mon-${d.id}`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          required
+                          value={pagoMonto}
+                          onChange={(e) => setPagoMonto(e.target.value)}
+                          className="input-field tabular-nums"
+                        />
+                      </div>
+                      <div className="sm:col-span-3">
+                        <label htmlFor={`pag-rec-${d.id}`} className="block text-xs font-semibold text-amber-300 mb-1">
+                          Recargo / interés mora (ARS)
+                        </label>
+                        <input
+                          id={`pag-rec-${d.id}`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={pagoRecargo}
+                          onChange={(e) => setPagoRecargo(e.target.value)}
+                          className="input-field tabular-nums"
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label htmlFor={`pag-motrec-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
+                          Motivo del recargo
+                        </label>
+                        <select
+                          id={`pag-motrec-${d.id}`}
+                          value={pagoMotivoRecargo}
+                          onChange={(e) => setPagoMotivoRecargo(e.target.value)}
+                          disabled={recargoPreview <= 0}
+                          className="input-field disabled:opacity-50"
+                        >
+                          {MOTIVOS_RECARGO_PAGO_DEUDA.map((m) => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label htmlFor={`pag-num-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
+                          N° cuota
+                        </label>
+                        <input
+                          id={`pag-num-${d.id}`}
+                          type="number"
+                          min="1"
+                          value={pagoCuotaNum}
+                          onChange={(e) => setPagoCuotaNum(e.target.value)}
+                          className="input-field tabular-nums"
+                        />
+                      </div>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label htmlFor={`pag-num-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
-                        N° cuota
-                      </label>
-                      <input
-                        id={`pag-num-${d.id}`}
-                        type="number"
-                        min="1"
-                        value={pagoCuotaNum}
-                        onChange={(e) => setPagoCuotaNum(e.target.value)}
-                        className="input-field tabular-nums"
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                      <div className="sm:col-span-3">
+                        <label htmlFor={`pag-fec-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
+                          Fecha pago
+                        </label>
+                        <input
+                          id={`pag-fec-${d.id}`}
+                          type="date"
+                          value={pagoFecha}
+                          onChange={(e) => setPagoFecha(e.target.value)}
+                          className="input-field"
+                        />
+                      </div>
+                      <div className="sm:col-span-7">
+                        <label htmlFor={`pag-not-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
+                          Nota (opcional)
+                        </label>
+                        <input
+                          id={`pag-not-${d.id}`}
+                          type="text"
+                          value={pagoNotas}
+                          onChange={(e) => setPagoNotas(e.target.value)}
+                          placeholder="Comprobante / medio / aclaración"
+                          className="input-field"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 flex items-center gap-1.5">
+                        <button type="submit" disabled={saving} aria-label="Confirmar pago" className="btn-primary flex-1 px-3">
+                          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPayingDeudaId(null)}
+                          aria-label="Cancelar pago"
+                          className="btn-ghost border border-slate-700"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="sm:col-span-2">
-                      <label htmlFor={`pag-fec-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
-                        Fecha pago
-                      </label>
-                      <input
-                        id={`pag-fec-${d.id}`}
-                        type="date"
-                        value={pagoFecha}
-                        onChange={(e) => setPagoFecha(e.target.value)}
-                        className="input-field"
-                      />
-                    </div>
-                    <div className="sm:col-span-3">
-                      <label htmlFor={`pag-not-${d.id}`} className="block text-xs font-semibold text-slate-300 mb-1">
-                        Nota (opcional)
-                      </label>
-                      <input
-                        id={`pag-not-${d.id}`}
-                        type="text"
-                        value={pagoNotas}
-                        onChange={(e) => setPagoNotas(e.target.value)}
-                        placeholder="Comprobante / medio"
-                        className="input-field"
-                      />
-                    </div>
-                    <div className="sm:col-span-2 flex items-center gap-1.5">
-                      <button type="submit" disabled={saving} className="btn-primary flex-1 px-3">
-                        {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setPayingDeudaId(null)}
-                        aria-label="Cancelar pago"
-                        className="btn-ghost border border-slate-700"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
+
+                    <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-300 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Total desembolsado:{' '}
+                        <strong className="text-emerald-300 tabular-nums">
+                          {formatARS(capitalPreview + recargoPreview)}
+                        </strong>
+                      </span>
+                      <span className="text-[11px] text-slate-400 tabular-nums">
+                        {recargoPreview > 0
+                          ? `Capital ${formatARS(capitalPreview)} descuenta saldo + Recargo ${formatARS(recargoPreview)} solo gasto de ${periodoYm}`
+                          : `Descuenta ${formatARS(capitalPreview)} del saldo pendiente`}
+                      </span>
                     </div>
                   </form>
                 )}
@@ -780,36 +906,49 @@ const DeudasSection = ({ resumen, periodoYm, onCrudDeuda }) => {
                       </p>
                     ) : (
                       <ul className="divide-y divide-slate-800/80">
-                        {pagosEstaDeuda.map((pago) => (
-                          <li
-                            key={pago.id}
-                            className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
-                          >
-                            <div>
-                              <span className="font-semibold text-emerald-300 tabular-nums">
-                                {formatARS(pago.monto_pagado)}
-                              </span>
-                              <span className="text-slate-400 ml-2">
-                                {pago.numero_cuota ? `Cuota #${pago.numero_cuota} · ` : ''}
-                                {formatDateAR(pago.fecha_pago)}
-                                {pago.notas ? ` · ${pago.notas}` : ''}
-                              </span>
-                            </div>
-                            <ConfirmDeleteButton
-                              icon={RotateCcw}
-                              iconClassName="h-3.5 w-3.5"
-                              triggerLabel="Deshacer"
-                              confirmLabel="Deshacer pago"
-                              ariaLabel={`Deshacer pago de ${formatARS(pago.monto_pagado)}`}
-                              className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-rose-300 hover:bg-rose-500/15 border border-rose-500/30 transition-colors cursor-pointer"
-                              onConfirm={() => handleEliminarPago(pago)}
-                            />
-                          </li>
-                        ))}
+                        {pagosEstaDeuda.map((pago) => {
+                          const cap = toNumber(pago.monto_pagado, 0)
+                          const rec = toNumber(pago.monto_recargo, 0)
+                          const tot = toNumber(pago.total_desembolsado, cap + rec)
+                          return (
+                            <li
+                              key={pago.id}
+                              className="py-2.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-emerald-300 tabular-nums">
+                                  {formatARS(tot)}
+                                </span>
+                                {rec > 0 && (
+                                  <StatusBadge variant="warning">
+                                    +{formatARS(rec)} · {pago.motivo_recargo || 'Recargo'}
+                                  </StatusBadge>
+                                )}
+                                <span className="text-slate-400">
+                                  {pago.numero_cuota ? `Cuota #${pago.numero_cuota} · ` : ''}
+                                  {rec > 0 ? `Capital ${formatARS(cap)} · ` : ''}
+                                  {formatDateAR(pago.fecha_pago)}
+                                  {pago.notas ? ` · ${pago.notas}` : ''}
+                                </span>
+                              </div>
+                              <ConfirmDeleteButton
+                                icon={RotateCcw}
+                                iconClassName="h-3.5 w-3.5"
+                                triggerLabel="Deshacer"
+                                confirmLabel="Deshacer pago"
+                                ariaLabel={`Deshacer pago de ${formatARS(tot)}`}
+                                className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-rose-300 hover:bg-rose-500/15 border border-rose-500/30 transition-colors cursor-pointer"
+                                onConfirm={() => handleEliminarPago(pago)}
+                              />
+                            </li>
+                          )
+                        })}
                       </ul>
                     )}
                   </div>
                 )}
+
+                <HistorialAjustesList historial={d.historial_ajustes} contexto="deuda" />
               </div>
             )
           })}

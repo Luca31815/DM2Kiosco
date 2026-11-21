@@ -353,9 +353,95 @@ const FinanzasDashboardShell = () => {
           upsert: 'Deuda guardada',
         }
         toast.success(msgMap[accion] || 'Deuda actualizada')
+        resumenCacheRef.current.clear()
         await loadResumen(periodoYm, { silent: true, force: true })
       } catch (err) {
         toast.error(err?.message || 'Error procesando la deuda')
+        throw err
+      }
+    },
+    [periodoYm, loadResumen]
+  )
+
+  const handleAplicarAumentoGasto = useCallback(
+    async (payload) => {
+      try {
+        const res = await finanzasApi.aplicarAumentoGasto(payload)
+        if (payload?.alcance === 'desde_este_mes') {
+          resumenCacheRef.current.clear()
+          const updatedCount = Number(res?.meses_actualizados) || 0
+          toast.success(
+            updatedCount > 0
+              ? `Aumento aplicado a plantilla y ${updatedCount} ${updatedCount === 1 ? 'mes pendiente' : 'meses pendientes'}`
+              : `Aumento aplicado desde ${periodoYm} en adelante`
+          )
+        } else {
+          resumenCacheRef.current.delete(periodoYm)
+          toast.success(`Recargo / variación aplicada en ${periodoYm}`)
+        }
+        await loadResumen(periodoYm, { silent: true, force: true })
+      } catch (err) {
+        toast.error(err?.message || 'Error aplicando aumento en el gasto')
+        throw err
+      }
+    },
+    [periodoYm, loadResumen]
+  )
+
+  const handleAplicarAumentoDeuda = useCallback(
+    async (payload) => {
+      try {
+        await finanzasApi.aplicarAumentoDeuda(payload)
+        resumenCacheRef.current.clear()
+        toast.success('Ajuste / interés aplicado a la deuda')
+        await loadResumen(periodoYm, { silent: true, force: true })
+      } catch (err) {
+        toast.error(err?.message || 'Error ajustando la deuda')
+        throw err
+      }
+    },
+    [periodoYm, loadResumen]
+  )
+
+  const handleRegistrarPagoDeuda = useCallback(
+    async (payload) => {
+      try {
+        await finanzasApi.registrarPagoDeuda(payload)
+        resumenCacheRef.current.clear()
+        const recargo = Number(payload?.monto_recargo) || 0
+        toast.success(
+          recargo > 0
+            ? 'Pago registrado: capital descontado del saldo + recargo computado en el mes'
+            : 'Pago registrado y descontado del saldo'
+        )
+        await loadResumen(periodoYm, { silent: true, force: true })
+      } catch (err) {
+        toast.error(err?.message || 'Error registrando el pago de deuda')
+        throw err
+      }
+    },
+    [periodoYm, loadResumen]
+  )
+
+  const handleAplicarAumentoIngreso = useCallback(
+    async (payload) => {
+      try {
+        const res = await finanzasApi.aplicarAumentoIngreso(payload)
+        if (payload?.alcance === 'desde_este_mes') {
+          resumenCacheRef.current.clear()
+          const updatedCount = Number(res?.meses_actualizados) || 0
+          toast.success(
+            updatedCount > 0
+              ? `Aumento aplicado a plantilla y ${updatedCount} ${updatedCount === 1 ? 'mes pendiente' : 'meses pendientes'}`
+              : `Aumento aplicado desde ${periodoYm} en adelante`
+          )
+        } else {
+          resumenCacheRef.current.delete(periodoYm)
+          toast.success(`Ajuste de ingreso aplicado en ${periodoYm}`)
+        }
+        await loadResumen(periodoYm, { silent: true, force: true })
+      } catch (err) {
+        toast.error(err?.message || 'Error aplicando aumento en el ingreso')
         throw err
       }
     },
@@ -469,6 +555,7 @@ const FinanzasDashboardShell = () => {
                     periodoYm={periodoYm}
                     onGenerarMes={handleGenerarMes}
                     onCrudGasto={handleCrudGasto}
+                    onAplicarAumentoGasto={handleAplicarAumentoGasto}
                     busyAction={busyAction}
                   />
                 )}
@@ -478,6 +565,7 @@ const FinanzasDashboardShell = () => {
                     resumen={resumen}
                     periodoYm={periodoYm}
                     onCrudGasto={handleCrudGasto}
+                    onAplicarAumentoGasto={handleAplicarAumentoGasto}
                   />
                 )}
 
@@ -488,6 +576,7 @@ const FinanzasDashboardShell = () => {
                     onGenerarMes={handleGenerarMes}
                     onCrudIngreso={handleCrudIngreso}
                     onCrudIngresoBatch={handleCrudIngresoBatch}
+                    onAplicarAumentoIngreso={handleAplicarAumentoIngreso}
                     busyAction={busyAction}
                   />
                 )}
@@ -508,6 +597,8 @@ const FinanzasDashboardShell = () => {
                     resumen={resumen}
                     periodoYm={periodoYm}
                     onCrudDeuda={handleCrudDeuda}
+                    onAplicarAumentoDeuda={handleAplicarAumentoDeuda}
+                    onRegistrarPagoDeuda={handleRegistrarPagoDeuda}
                   />
                 )}
               </Suspense>

@@ -10,11 +10,14 @@ import {
   X,
   Loader2,
   Zap,
+  TrendingUp,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { formatARS, formatDateAR, getTodayISOAR, toNumber } from '../../utils/formatters'
+import { formatARS, formatDateAR, formatPercent, getTodayISOAR, toNumber } from '../../utils/formatters'
 import { filterGastosEspecificos } from '../../utils/finanzasFilters'
+import { extractItemVariation } from '../../utils/ajustesAumento'
 import { SectionHeader, StatusBadge, AmbitoBadge, EmptyState, ConfirmDeleteButton } from '../ui/Primitives'
+import { AjusteAumentoPanel, HistorialAjustesList } from '../ui/AjusteAumentoPanel'
 
 const CATEGORIAS_EVENTUALES = [
   'Imprevisto',
@@ -27,7 +30,12 @@ const CATEGORIAS_EVENTUALES = [
   'Otros',
 ]
 
-const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
+const GastosEspecificosSection = ({
+  resumen,
+  periodoYm,
+  onCrudGasto,
+  onAplicarAumentoGasto,
+}) => {
   // Quick-add 10s form
   const [nombre, setNombre] = useState('')
   const [monto, setMonto] = useState('')
@@ -45,6 +53,7 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
 
   // Inline edit
   const [editingId, setEditingId] = useState(null)
+  const [adjustingId, setAdjustingId] = useState(null)
   const [editForm, setEditForm] = useState({ nombre: '', monto_real: '', categoria: '', ambito: 'personal', notas: '' })
 
   const especificos = useMemo(
@@ -118,6 +127,7 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
   }
 
   const startEdit = (item) => {
+    setAdjustingId(null)
     setEditingId(item.id)
     setEditForm({
       nombre: item.nombre || '',
@@ -357,6 +367,10 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
           {filteredItems.map((item) => {
             const isPagado = item.estado_pago === 'pagado'
             const isEditing = editingId === item.id
+            const isAdjusting = adjustingId === item.id
+            const montoEfectivo = toNumber(item.monto_real ?? item.monto_esperado, 0)
+            const varInfo = extractItemVariation(item)
+
             return (
               <div key={item.id} className="glass-card rounded-2xl p-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -384,6 +398,14 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
                         <StatusBadge variant={isPagado ? 'positive' : 'warning'}>
                           {isPagado ? 'Pagado' : 'Pendiente'}
                         </StatusBadge>
+                        {varInfo.hasDiff && (
+                          <StatusBadge variant={varInfo.delta >= 0 ? 'danger' : 'info'}>
+                            {varInfo.delta >= 0 ? '+' : ''}
+                            {formatARS(varInfo.delta)} ({varInfo.pct >= 0 ? '+' : ''}
+                            {formatPercent(varInfo.pct)})
+                            {varInfo.motivoLabel ? ` · ${varInfo.motivoLabel}` : ''}
+                          </StatusBadge>
+                        )}
                       </div>
                       <p className="text-xs text-slate-400 mt-1">
                         {formatDateAR(item.fecha_pago || item.fecha_vencimiento)}
@@ -392,10 +414,36 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pl-[56px] sm:pl-0">
-                    <span className="font-display text-base sm:text-lg font-bold text-slate-50 tabular-nums mr-1">
-                      {formatARS(item.monto_real ?? item.monto_esperado)}
-                    </span>
+                  <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 pl-[56px] sm:pl-0">
+                    <div className="text-left sm:text-right mr-1">
+                      <span className="font-display text-base sm:text-lg font-bold text-slate-50 tabular-nums block">
+                        {formatARS(montoEfectivo)}
+                      </span>
+                      {item.monto_real !== null &&
+                        item.monto_real !== undefined &&
+                        toNumber(item.monto_real) !== toNumber(item.monto_esperado) && (
+                          <span className="text-[11px] text-slate-400 tabular-nums block">
+                            Original: {formatARS(item.monto_esperado)}
+                          </span>
+                        )}
+                    </div>
+                    {typeof onAplicarAumentoGasto === 'function' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(null)
+                          setAdjustingId(isAdjusting ? null : item.id)
+                        }}
+                        aria-label={`Aplicar recargo o aumento a ${item.nombre}`}
+                        className={`btn-ghost border ${
+                          isAdjusting
+                            ? 'border-amber-500/55 bg-amber-500/15 text-amber-200'
+                            : 'border-slate-800 text-amber-300 hover:border-amber-500/40 hover:bg-amber-500/10'
+                        }`}
+                      >
+                        <TrendingUp className="h-4 w-4" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => (isEditing ? setEditingId(null) : startEdit(item))}
@@ -411,6 +459,31 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
                     />
                   </div>
                 </div>
+
+                {isAdjusting && typeof onAplicarAumentoGasto === 'function' && (
+                  <AjusteAumentoPanel
+                    idPrefix={`gas-esp-adj-${item.id}`}
+                    contexto="gasto"
+                    titulo={`Recargo / variación en ${item.nombre}`}
+                    baseAmount={montoEfectivo}
+                    periodoYm={periodoYm}
+                    lockAlcance="solo_mes"
+                    onApply={async (adj) => {
+                      await onAplicarAumentoGasto({
+                        alcance: 'solo_mes',
+                        gasto_mensual_id: item.id,
+                        periodo_ym: periodoYm,
+                        modo: adj.modo,
+                        valor: adj.valor,
+                        motivo_tipo: adj.motivoTipo,
+                        motivo_label: adj.motivoLabel,
+                        nota: adj.nota,
+                      })
+                      setAdjustingId(null)
+                    }}
+                    onCancel={() => setAdjustingId(null)}
+                  />
+                )}
 
                 {isEditing && (
                   <div className="mt-4 pt-4 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -486,6 +559,8 @@ const GastosEspecificosSection = ({ resumen, periodoYm, onCrudGasto }) => {
                     </div>
                   </div>
                 )}
+
+                <HistorialAjustesList historial={item.historial_ajustes} contexto="gasto" />
               </div>
             )
           })}

@@ -11,9 +11,11 @@ import {
   Loader2,
   Briefcase,
   Divide,
+  TrendingUp,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
-import { formatARS, formatDateAR, getTodayISOAR, toNumber } from '../../utils/formatters'
+import { formatARS, formatDateAR, formatPercent, getTodayISOAR, toNumber } from '../../utils/formatters'
+import { extractItemVariation } from '../../utils/ajustesAumento'
 import {
   createDefaultSplitTramos,
   distributeTotalAcrossTramos,
@@ -22,6 +24,7 @@ import {
   buildPuntualSplitPayloads,
 } from '../../utils/ingresoSplit'
 import { SectionHeader, StatusBadge, ProgressBar, EmptyState, ConfirmDeleteButton } from '../ui/Primitives'
+import { AjusteAumentoPanel, HistorialAjustesList } from '../ui/AjusteAumentoPanel'
 import IngresoSplitFields from './IngresoSplitFields'
 
 const TIPO_LABELS = {
@@ -56,6 +59,7 @@ const IngresosSection = ({
   onGenerarMes,
   onCrudIngreso,
   onCrudIngresoBatch,
+  onAplicarAumentoIngreso,
   busyAction,
 }) => {
   const [subTab, setSubTab] = useState('mes') // 'mes' | 'plantillas'
@@ -75,6 +79,7 @@ const IngresosSection = ({
   const [editMontoEsperado, setEditMontoEsperado] = useState('')
   const [editFechaCobro, setEditFechaCobro] = useState('')
   const [editNotas, setEditNotas] = useState('')
+  const [adjustingKey, setAdjustingKey] = useState(null)
 
   // Plantilla form
   const [showPlantillaForm, setShowPlantillaForm] = useState(false)
@@ -107,12 +112,22 @@ const IngresosSection = ({
   }
 
   const startInlineEdit = (item) => {
+    setAdjustingKey(null)
     setEditingId(item.id)
     setEditMontoEsperado(String(toNumber(item.monto_esperado, 0)))
     setEditMontoReal(String(toNumber(item.monto_real ?? item.monto_esperado, 0)))
     setEditFechaCobro(item.fecha_cobro ? String(item.fecha_cobro).slice(0, 10) : '')
     setEditNotas(item.notas || '')
   }
+
+  const plantillaBaseMap = useMemo(() => {
+    const map = new Map()
+    const list = resumen.ingresos.plantillas || []
+    for (let i = 0; i < list.length; i += 1) {
+      map.set(Number(list[i].id), toNumber(list[i].monto_base, 0))
+    }
+    return map
+  }, [resumen.ingresos.plantillas])
 
   const saveInlineEdit = async (item) => {
     const espNum = toNumber(editMontoEsperado, -1)
@@ -696,7 +711,14 @@ const IngresosSection = ({
               {items.map((item) => {
                 const isCobrado = Boolean(item.cobrado)
                 const isEditing = editingId === item.id
+                const adjKey = `mes-${item.id}`
+                const isAdjusting = adjustingKey === adjKey
                 const montoMostrar = toNumber(item.monto_real ?? item.monto_esperado, 0)
+                const varInfo = extractItemVariation(item)
+                const plantillaBase =
+                  item.plantilla_id != null && plantillaBaseMap.has(Number(item.plantilla_id))
+                    ? plantillaBaseMap.get(Number(item.plantilla_id))
+                    : toNumber(item.monto_esperado, montoMostrar)
 
                 return (
                   <div key={item.id} className="glass-card rounded-2xl p-4">
@@ -730,6 +752,14 @@ const IngresosSection = ({
                             <StatusBadge variant="info">
                               {TIPO_LABELS[item.tipo] || item.tipo || 'Ingreso'}
                             </StatusBadge>
+                            {varInfo.hasDiff && (
+                              <StatusBadge variant={varInfo.delta >= 0 ? 'positive' : 'warning'}>
+                                {varInfo.delta >= 0 ? '+' : ''}
+                                {formatARS(varInfo.delta)} ({varInfo.pct >= 0 ? '+' : ''}
+                                {formatPercent(varInfo.pct)})
+                                {varInfo.motivoLabel ? ` · ${varInfo.motivoLabel}` : ''}
+                              </StatusBadge>
+                            )}
                           </div>
                           <p className="text-xs text-slate-400 mt-1">
                             {item.fuente ? `${item.fuente} · ` : ''}
@@ -764,6 +794,23 @@ const IngresosSection = ({
                           <CheckCircle2 className="h-3.5 w-3.5" />
                           <span>{isCobrado ? 'Cobrado' : 'Marcar cobrado'}</span>
                         </button>
+                        {typeof onAplicarAumentoIngreso === 'function' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingId(null)
+                              setAdjustingKey(isAdjusting ? null : adjKey)
+                            }}
+                            aria-label={`Aplicar aumento a ${item.nombre}`}
+                            className={`btn-ghost border ${
+                              isAdjusting
+                                ? 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200'
+                                : 'border-slate-800 text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/10'
+                            }`}
+                          >
+                            <TrendingUp className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => (isEditing ? setEditingId(null) : startInlineEdit(item))}
@@ -779,6 +826,37 @@ const IngresosSection = ({
                         />
                       </div>
                     </div>
+
+                    {isAdjusting && typeof onAplicarAumentoIngreso === 'function' && (
+                      <AjusteAumentoPanel
+                        idPrefix={`ing-adj-${adjKey}`}
+                        contexto="ingreso"
+                        titulo={`Aumento / actualización: ${item.nombre}`}
+                        baseAmount={montoMostrar}
+                        plantillaBaseAmount={plantillaBase}
+                        periodoYm={periodoYm}
+                        allowAlcance={Boolean(item.plantilla_id)}
+                        defaultAlcance={item.plantilla_id ? 'desde_este_mes' : 'solo_mes'}
+                        lockAlcance={item.plantilla_id ? null : 'solo_mes'}
+                        isCurrentSettled={isCobrado}
+                        onApply={async (adj) => {
+                          await onAplicarAumentoIngreso({
+                            alcance: adj.alcance,
+                            ingreso_mensual_id: item.id,
+                            plantilla_id: item.plantilla_id ?? null,
+                            periodo_ym: periodoYm,
+                            modo: adj.modo,
+                            valor: adj.valor,
+                            motivo_tipo: adj.motivoTipo,
+                            motivo_label: adj.motivoLabel,
+                            nota: adj.nota,
+                            actualizar_mes_actual_si_cobrado: adj.actualizarActualSiCerrado,
+                          })
+                          setAdjustingKey(null)
+                        }}
+                        onCancel={() => setAdjustingKey(null)}
+                      />
+                    )}
 
                     {isEditing && (
                       <div className="mt-4 pt-4 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
@@ -855,6 +933,8 @@ const IngresosSection = ({
                         </div>
                       </div>
                     )}
+
+                    <HistorialAjustesList historial={item.historial_ajustes} contexto="ingreso" />
                   </div>
                 )
               })}
@@ -1078,43 +1158,91 @@ const IngresosSection = ({
             />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-              {plantillas.map((pl) => (
-                <div
-                  key={pl.id}
-                  className={`glass-card rounded-2xl p-4 flex items-center justify-between gap-3 ${
-                    pl.activo === false ? 'opacity-60' : ''
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-slate-100 truncate">{pl.nombre}</p>
-                      <StatusBadge variant="info">{TIPO_LABELS[pl.tipo] || pl.tipo}</StatusBadge>
-                      {pl.activo === false && <StatusBadge variant="neutral">Inactiva</StatusBadge>}
+              {plantillas.map((pl) => {
+                const plAdjKey = `pl-${pl.id}`
+                const isPlAdjusting = adjustingKey === plAdjKey
+
+                return (
+                  <div
+                    key={pl.id}
+                    className={`glass-card rounded-2xl p-4 ${
+                      isPlAdjusting ? 'md:col-span-2 border-emerald-500/35' : ''
+                    } ${pl.activo === false ? 'opacity-60' : ''}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-slate-100 truncate">{pl.nombre}</p>
+                          <StatusBadge variant="info">{TIPO_LABELS[pl.tipo] || pl.tipo}</StatusBadge>
+                          {pl.activo === false && <StatusBadge variant="neutral">Inactiva</StatusBadge>}
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1">
+                          {pl.fuente ? `${pl.fuente} · ` : ''}Cobra día {pl.dia_cobro || '—'}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="font-display font-bold text-sm text-emerald-300 tabular-nums mr-1">
+                          {formatARS(pl.monto_base)}
+                        </span>
+                        {typeof onAplicarAumentoIngreso === 'function' && (
+                          <button
+                            type="button"
+                            onClick={() => setAdjustingKey(isPlAdjusting ? null : plAdjKey)}
+                            aria-label={`Aplicar aumento a plantilla ${pl.nombre}`}
+                            className={`btn-ghost border ${
+                              isPlAdjusting
+                                ? 'border-emerald-500/55 bg-emerald-500/15 text-emerald-200'
+                                : 'border-slate-800 text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/10'
+                            }`}
+                          >
+                            <TrendingUp className="h-4 w-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditPlantilla(pl)}
+                          aria-label={`Editar plantilla ${pl.nombre}`}
+                          className="btn-ghost border border-slate-800"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <ConfirmDeleteButton
+                          onConfirm={() => handleDeletePlantilla(pl)}
+                          ariaLabel={`Eliminar plantilla ${pl.nombre}`}
+                          confirmLabel="Borrar"
+                        />
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1">
-                      {pl.fuente ? `${pl.fuente} · ` : ''}Cobra día {pl.dia_cobro || '—'}
-                    </p>
+
+                    {isPlAdjusting && typeof onAplicarAumentoIngreso === 'function' && (
+                      <AjusteAumentoPanel
+                        idPrefix={`ing-pl-adj-${pl.id}`}
+                        contexto="ingreso"
+                        titulo={`Aumentar plantilla desde ${periodoYm}: ${pl.nombre}`}
+                        baseAmount={toNumber(pl.monto_base, 0)}
+                        periodoYm={periodoYm}
+                        lockAlcance="desde_este_mes"
+                        onApply={async (adj) => {
+                          await onAplicarAumentoIngreso({
+                            alcance: 'desde_este_mes',
+                            plantilla_id: pl.id,
+                            periodo_ym: periodoYm,
+                            modo: adj.modo,
+                            valor: adj.valor,
+                            motivo_tipo: adj.motivoTipo,
+                            motivo_label: adj.motivoLabel,
+                            nota: adj.nota,
+                          })
+                          setAdjustingKey(null)
+                        }}
+                        onCancel={() => setAdjustingKey(null)}
+                      />
+                    )}
+
+                    <HistorialAjustesList historial={pl.historial_ajustes} contexto="ingreso" />
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="font-display font-bold text-sm text-emerald-300 tabular-nums mr-1">
-                      {formatARS(pl.monto_base)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => openEditPlantilla(pl)}
-                      aria-label={`Editar plantilla ${pl.nombre}`}
-                      className="btn-ghost border border-slate-800"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <ConfirmDeleteButton
-                      onConfirm={() => handleDeletePlantilla(pl)}
-                      ariaLabel={`Eliminar plantilla ${pl.nombre}`}
-                      confirmLabel="Borrar"
-                    />
-                  </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
