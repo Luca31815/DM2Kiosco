@@ -32,6 +32,7 @@ const SupplierOrderCard = ({
 }) => {
     const [overrides, setOverrides] = useState({})
     const [expandedAll, setExpandedAll] = useState(false)
+    const [includeTotal, setIncludeTotal] = useState(false)
 
     const schedule = useMemo(() => getSupplierScheduleInfo(config), [config])
 
@@ -138,7 +139,7 @@ const SupplierOrderCard = ({
     }, [])
 
     const handleCopyWhatsApp = async () => {
-        const text = buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto)
+        const text = buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal })
         if (!text) {
             toast.error('Seleccioná al menos un producto para copiar el pedido')
             return
@@ -174,7 +175,7 @@ const SupplierOrderCard = ({
 
     const whatsappPhone = config?.telefono_whatsapp ? String(config.telefono_whatsapp).replace(/[^\d]/g, '') : ''
     const whatsappHref = whatsappPhone && selectedItems.length > 0
-        ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto))}`
+        ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal }))}`
         : null
 
     return (
@@ -422,6 +423,15 @@ const SupplierOrderCard = ({
                 </button>
 
                 <div className="flex flex-wrap items-center gap-2.5">
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-[11px] font-bold text-slate-300 cursor-pointer select-none">
+                        <input
+                            type="checkbox"
+                            checked={includeTotal}
+                            onChange={(e) => setIncludeTotal(e.target.checked)}
+                            className="h-3.5 w-3.5 rounded border-white/20 bg-slate-800 text-blue-500"
+                        />
+                        Incluir total $
+                    </label>
                     {whatsappHref && (
                         <a
                             href={whatsappHref}

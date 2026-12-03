@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { Search, Flame, Sliders, TrendingDown, AlertTriangle } from 'lucide-react'
+import { Search, Flame, Sliders, TrendingDown, AlertTriangle, Plus, Check } from 'lucide-react'
 import {
     URGENCY_META,
     CONFIANZA_META,
@@ -20,7 +20,7 @@ const URGENCY_FILTER_OPTIONS = [
 
 const PAGE_SIZE = 30
 
-const UrgencyRadarTab = ({ products = [], onAdjustStock }) => {
+const UrgencyRadarTab = ({ products = [], orderDraft = {}, onToggleDraftItem, onAdjustStock }) => {
     const [search, setSearch] = useState('')
     const [urgencia, setUrgencia] = useState('REQUIERE_ACCION')
     const [proveedor, setProveedor] = useState('TODOS')
@@ -264,14 +264,39 @@ const UrgencyRadarTab = ({ products = [], onAdjustStock }) => {
                                             </td>
 
                                             <td className="py-3.5 px-4 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onAdjustStock(row)}
-                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-blue-600/20 border border-white/10 hover:border-blue-500/40 text-xs font-bold text-slate-200 transition-colors"
-                                                >
-                                                    <Sliders className="h-3.5 w-3.5 text-blue-400" />
-                                                    Ajustar
-                                                </button>
+                                                <div className="inline-flex items-center justify-end gap-1.5">
+                                                    {onToggleDraftItem && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => onToggleDraftItem(row)}
+                                                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-black transition-colors ${
+                                                                orderDraft[row.nombre]
+                                                                    ? 'bg-emerald-500/20 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/30'
+                                                                    : 'bg-blue-600/20 border-blue-500/35 text-blue-300 hover:bg-blue-600/30'
+                                                            }`}
+                                                        >
+                                                            {orderDraft[row.nombre] ? (
+                                                                <>
+                                                                    <Check className="h-3.5 w-3.5" />
+                                                                    En pedido
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Plus className="h-3.5 w-3.5" />
+                                                                    Pedido
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onAdjustStock(row)}
+                                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-blue-600/20 border border-white/10 hover:border-blue-500/40 text-xs font-bold text-slate-200 transition-colors"
+                                                    >
+                                                        <Sliders className="h-3.5 w-3.5 text-blue-400" />
+                                                        Ajustar
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     )

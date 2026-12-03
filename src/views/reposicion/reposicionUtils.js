@@ -261,18 +261,92 @@ export function getSmartFillerSuggestions(allSupplierProducts = [], selectedName
         .slice(0, limit)
 }
 
-export function buildWhatsAppOrderText(proveedor, selectedItems = [], totalEstimado = 0) {
+export function buildWhatsAppOrderText(
+    proveedor,
+    selectedItems = [],
+    totalEstimado = 0,
+    { includeTotal = false, headerPrefix = true } = {}
+) {
     const validItems = selectedItems.filter((item) => Number(item.qty || 0) > 0)
     if (validItems.length === 0) return ''
 
-    const lines = [
-        `Hola! Te paso pedido para *${proveedor}* (DM2 Kiosco):`,
-        '',
-        ...validItems.map((item) => `• ${item.qty} x ${item.nombre}`),
-        '',
-        `Total aprox.: ${formatARS(totalEstimado)} (${validItems.length} productos)`,
-    ]
+    const provName = String(proveedor || 'SIN PROVEEDOR').trim()
+    const lines = []
+    if (headerPrefix) {
+        lines.push(`Hola! Te paso pedido para *${provName}* (DM2 Kiosco):`, '')
+    } else {
+        lines.push(`*${provName}*`, '')
+    }
+
+    for (const item of validItems) {
+        lines.push(`• ${item.qty} x ${item.nombre}`)
+    }
+
+    if (includeTotal) {
+        lines.push('', `Total aprox.: ${formatARS(totalEstimado)} (${validItems.length} productos)`)
+    }
     return lines.join('\n')
+}
+
+export function buildAllSuppliersOrderText(supplierGroups = [], options = {}) {
+    const blocks = []
+    for (const group of supplierGroups) {
+        const txt = buildWhatsAppOrderText(group.proveedor, group.items, group.totalMonto ?? group.totalEstimado ?? 0, options)
+        if (txt) blocks.push(txt)
+    }
+    return blocks.join('\n\n━━━━━━━━━━━━━━\n\n')
+}
+
+export function groupOrderDraftBySupplier(draftMap = {}, productsMap = new Map()) {
+    const groups = new Map()
+    const entries = Object.values(draftMap || {})
+
+    for (const entry of entries) {
+        if (!entry || !entry.nombre) continue
+        const qty = Math.max(0, Number(entry.qty || 0))
+        if (qty <= 0) continue
+
+        const prod = productsMap instanceof Map ? productsMap.get(entry.nombre) : productsMap?.[entry.nombre]
+        const prov = String(entry.proveedor || prod?.ultimo_proveedor || 'SIN PROVEEDOR').trim().toUpperCase() || 'SIN PROVEEDOR'
+        const costoUnit = Number(prod?.ultimo_costo || 0)
+        const subtotal = Math.round(qty * costoUnit)
+
+        if (!groups.has(prov)) {
+            groups.set(prov, {
+                proveedor: prov,
+                items: [],
+                totalMonto: 0,
+                totalUnidades: 0,
+                totalSkus: 0,
+            })
+        }
+
+        const g = groups.get(prov)
+        g.items.push({
+            nombre: entry.nombre,
+            proveedor: prov,
+            qty,
+            ultimo_costo: costoUnit,
+            bulto_efectivo: Number(prod?.bulto_efectivo || 1),
+            stock_estimado: prod?.stock_estimado ?? 0,
+            estado_urgencia: prod?.estado_urgencia || 'OK',
+            subtotal,
+        })
+        g.totalMonto += subtotal
+        g.totalUnidades += qty
+        g.totalSkus += 1
+    }
+
+    return Array.from(groups.values())
+        .map((g) => ({
+            ...g,
+            items: g.items.sort((a, b) => a.nombre.localeCompare(b.nombre)),
+        }))
+        .sort((a, b) => {
+            if (a.proveedor === 'SIN PROVEEDOR') return 1
+            if (b.proveedor === 'SIN PROVEEDOR') return -1
+            return a.proveedor.localeCompare(b.proveedor)
+        })
 }
 
 export function filterPredictiveProducts(
