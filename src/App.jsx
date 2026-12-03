@@ -28,6 +28,7 @@ import {
   ReporteSeccionesView,
   ComparadorVentasView,
   RadarPreciosMesView,
+  ReposicionView,
   FinanzasApp,
 } from './routes/lazyViews'
 
@@ -91,6 +92,7 @@ function App() {
                           <Route path="/secciones" element={<ReporteSeccionesView />} />
                           <Route path="/comparador-ventas" element={<ComparadorVentasView />} />
                           <Route path="/radar-precios" element={<RadarPreciosMesView />} />
+                          <Route path="/reposicion" element={<ReposicionView />} />
                         </Routes>
                       </Suspense>
                     </Layout>

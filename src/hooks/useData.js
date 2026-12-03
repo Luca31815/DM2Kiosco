@@ -62,7 +62,8 @@ const VENTAS_KEYS = new Set([
     'analisis_horario_mensual',
     'hitos_view_data',
     'descalces_pagos',
-    'reporte_secciones_datos'
+    'reporte_secciones_datos',
+    'predictive_stock'
 ])
 
 const COMPRAS_KEYS = new Set([
@@ -75,7 +76,8 @@ const COMPRAS_KEYS = new Set([
     'historial_compras_detallado',
     'resumen_productos_proveedor',
     'proveedores',
-    'reporte_secciones_datos'
+    'reporte_secciones_datos',
+    'predictive_stock'
 ])
 
 const RESERVAS_KEYS = new Set([
@@ -93,11 +95,13 @@ const PRODUCTOS_KEYS = new Set([
     'rentabilidad_productos',
     'duplicados_trigram',
     'productos_sinonimos',
-    'reporte_secciones_datos'
+    'reporte_secciones_datos',
+    'predictive_stock'
 ])
 
 const PROVEEDORES_KEYS = new Set([
     'proveedores',
+    'proveedores_config',
     'resumen_productos_proveedor',
     'historial_compras_detallado'
 ])
@@ -107,6 +111,8 @@ export const invalidateCompras = () => mutate((k) => COMPRAS_KEYS.has(getKeyHead
 export const invalidateReservas = () => mutate((k) => RESERVAS_KEYS.has(getKeyHead(k)))
 export const invalidateProductos = () => mutate((k) => PRODUCTOS_KEYS.has(getKeyHead(k)))
 export const invalidateProveedores = () => mutate((k) => PROVEEDORES_KEYS.has(getKeyHead(k)))
+export const invalidateProveedoresConfig = () => mutate((k) => getKeyHead(k) === 'proveedores_config' || getKeyHead(k) === 'predictive_stock')
+export const invalidatePredictiveStock = () => mutate((k) => getKeyHead(k) === 'predictive_stock' || getKeyHead(k) === 'productos')
 
 export function useVentas(options = EMPTY_OBJ) {
     const { isDemoMode } = useAuth()
@@ -677,19 +683,40 @@ export function useHistorialCompras(options = EMPTY_OBJ) {
 
 export function usePredictiveStock(options = EMPTY_OBJ) {
     const { isDemoMode } = useAuth()
-    const { data, error, isLoading } = useSWR(
-        !isDemoMode ? ['predictive_stock', options] : null,
-        () => api.getPredictiveStock(options),
+    const modo = options.modo || 'auto'
+    const diasCobertura = options.diasCobertura || 7
+    const { data, error, isLoading, mutate: swrMutate } = useSWR(
+        !isDemoMode ? ['predictive_stock', modo, diasCobertura] : null,
+        () => api.getPredictiveStock({ modo, diasCobertura }),
         getStaticSWROptions()
     )
 
-    if (isDemoMode) return { data: EMPTY_ARRAY, count: 0, loading: false }
+    if (isDemoMode) return { data: EMPTY_ARRAY, count: 0, loading: false, mutate: NOOP_MUTATE }
 
     return {
         data: data?.data || EMPTY_ARRAY,
         count: data?.count || 0,
         loading: isLoading,
-        error
+        error,
+        mutate: swrMutate
+    }
+}
+
+export function useProveedoresConfig() {
+    const { isDemoMode } = useAuth()
+    const { data, error, isLoading, mutate: swrMutate } = useSWR(
+        !isDemoMode ? 'proveedores_config' : null,
+        () => api.getProveedoresConfig(),
+        getStaticSWROptions()
+    )
+
+    if (isDemoMode) return { data: EMPTY_ARRAY, loading: false, mutate: NOOP_MUTATE }
+
+    return {
+        data: data || EMPTY_ARRAY,
+        loading: isLoading,
+        error,
+        mutate: swrMutate
     }
 }
 

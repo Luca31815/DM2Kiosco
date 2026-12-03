@@ -454,8 +454,74 @@ export const crearRetiro = async (retiro) => {
 }
 
 export const getN8nErrors = (options) => fetchTableData('logs_errores_n8n', { sortColumn: 'fecha', sortOrder: 'desc', ...options })
-// vista_prediccion_stock fue eliminada en Supabase; retornamos vacío para evitar errores 404 en cada consulta
-export const getPredictiveStock = async () => ({ data: [], count: 0 })
+
+export const getPredictiveStock = async (options = {}) => {
+    if (isDemo()) return { data: [], count: 0 }
+    const { data, error } = await supabase.rpc('fn_prediccion_reposicion', {
+        p_modo: options.modo || 'auto',
+        p_dias_cobertura_default: options.diasCobertura || 7
+    })
+    if (error) {
+        console.error('Error calling fn_prediccion_reposicion:', error)
+        throw error
+    }
+    const rows = data || []
+    return { data: rows, count: rows.length }
+}
+
+export const getProveedoresConfig = async () => {
+    if (isDemo()) return []
+    const { data, error } = await supabase
+        .from('proveedores_config')
+        .select('*')
+        .order('proveedor', { ascending: true })
+    if (error) {
+        console.error('Error fetching proveedores_config:', error)
+        throw error
+    }
+    return data || []
+}
+
+export const guardarProveedorConfig = async (config) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_guardar_proveedor_config', { p_config: config })
+    if (error) {
+        console.error('Error calling fn_guardar_proveedor_config:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'Error guardando configuración')
+    return data
+}
+
+export const registrarAjusteAlmacen = async ({ producto_id, tipo, cantidad, motivo }) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_registrar_ajuste_almacen', {
+        p_producto_id: producto_id,
+        p_tipo: tipo,
+        p_cantidad: Number(cantidad),
+        p_motivo: motivo || null
+    })
+    if (error) {
+        console.error('Error calling fn_registrar_ajuste_almacen:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'Error registrando ajuste de stock')
+    return data
+}
+
+export const actualizarMultiploProducto = async (producto_id, multiplo) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_actualizar_multiplo_producto', {
+        p_producto_id: producto_id,
+        p_multiplo: multiplo ? Number(multiplo) : null
+    })
+    if (error) {
+        console.error('Error calling fn_actualizar_multiplo_producto:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'Error actualizando bulto de compra')
+    return data
+}
 
 export const getDescalcesPagos = (options) => fetchTableData('v_descalces_pagos', options)
 

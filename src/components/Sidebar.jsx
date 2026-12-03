@@ -23,7 +23,9 @@ import {
     LogOut,
     Layers,
     Inbox,
-    ArrowLeftRight
+    ArrowLeftRight,
+    ClipboardList,
+    ChevronDown
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useTriageBadge } from '../hooks/useTriageBadge'
@@ -31,36 +33,46 @@ import { prefetchRoute } from '../routes/lazyViews'
 
 const HOVER_PREFETCH_DELAY_MS = 150
 const FOCUS_PREFETCH_DELAY_MS = 60
+const COLLAPSED_GROUPS_KEY = 'dm2_sidebar_collapsed_groups'
 
 const navGroups = [
     {
+        id: 'principal',
         label: 'Principal',
+        collapsible: false,
         items: [
             { to: '/', label: 'Dashboard', icon: LayoutDashboard, badge: null },
         ]
     },
     {
-        label: 'Ventas & Compras',
+        id: 'almacen',
+        label: 'Almacén',
+        collapsible: true,
+        items: [
+            { to: '/reposicion', label: 'Plan de Compras', icon: ClipboardList },
+            { to: '/productos', label: 'Productos', icon: Package },
+            { to: '/proveedores', label: 'Proveedores', icon: Users },
+            { to: '/triage', label: 'Bandeja de Entrada', icon: Inbox, isTriage: true },
+            { to: '/radar-precios', label: 'Radar Costo vs PV', icon: CandlestickChart },
+            { to: '/rentabilidad', label: 'Rentabilidad', icon: TrendingUp },
+        ]
+    },
+    {
+        id: 'operaciones',
+        label: 'Operaciones',
+        collapsible: true,
         items: [
             { to: '/ventas', label: 'Ventas', icon: TrendingUp },
             { to: '/compras', label: 'Compras', icon: ShoppingCart },
-            { to: '/proveedores', label: 'Proveedores', icon: Users },
             { to: '/reservas', label: 'Reservas', icon: Calendar },
             { to: '/retiros', label: 'Gestión de Caja', icon: Wallet },
             { to: '/cartera', label: 'Cartera & Pagos', icon: CreditCard },
         ]
     },
     {
-        label: 'Inventario',
-        items: [
-            { to: '/triage', label: 'Bandeja de Entrada', icon: Inbox, isTriage: true },
-            { to: '/productos', label: 'Productos', icon: Package },
-            { to: '/radar-precios', label: 'Radar Costo vs PV', icon: CandlestickChart },
-            { to: '/rentabilidad', label: 'Rentabilidad', icon: TrendingUp },
-        ]
-    },
-    {
-        label: 'Análisis & Reportes',
+        id: 'reportes',
+        label: 'Reportes',
+        collapsible: true,
         items: [
             { to: '/comparador-ventas', label: 'Comparador de Ventas', icon: Scale },
             { to: '/reportes', label: 'Reportes', icon: FileBarChart },
@@ -71,7 +83,9 @@ const navGroups = [
         ]
     },
     {
+        id: 'auditoria',
         label: 'Auditoría',
+        collapsible: true,
         items: [
             { to: '/duplicados', label: 'Alertas de Catálogo', icon: ScanSearch, alert: true },
             { to: '/descalces', label: 'Auditoría de Pagos', icon: Scale, alert: true },
@@ -139,6 +153,35 @@ const Sidebar = memo(({ isOpen, onClose }) => {
     const location = useLocation()
     const { session, openLoginModal, signOut } = useAuth()
     const prefetchTimerRef = useRef(null)
+    const [collapsedGroups, setCollapsedGroups] = React.useState(() => {
+        try {
+            const raw = localStorage.getItem(COLLAPSED_GROUPS_KEY)
+            return raw ? JSON.parse(raw) : {}
+        } catch {
+            return {}
+        }
+    })
+
+    useEffect(() => {
+        const activeGroup = navGroups.find((g) =>
+            g.collapsible && g.items.some((item) => item.to === location.pathname)
+        )
+        if (!activeGroup) return
+        setCollapsedGroups((prev) => {
+            if (!prev[activeGroup.id]) return prev
+            const next = { ...prev, [activeGroup.id]: false }
+            try { localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next)) } catch { /* noop */ }
+            return next
+        })
+    }, [location.pathname])
+
+    const toggleGroup = useCallback((groupId) => {
+        setCollapsedGroups((prev) => {
+            const next = { ...prev, [groupId]: !prev[groupId] }
+            try { localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next)) } catch { /* noop */ }
+            return next
+        })
+    }, [])
 
     const cancelPrefetch = useCallback(() => {
         if (prefetchTimerRef.current !== null) {
@@ -218,28 +261,52 @@ const Sidebar = memo(({ isOpen, onClose }) => {
 
                 {/* Navigation */}
                 <nav className="flex-1 py-4 overflow-y-auto overscroll-contain [contain:content] custom-scrollbar">
-                    {navGroups.map((group) => (
-                        <div key={group.label} className="mb-2">
-                            <div className="px-6 pt-3 pb-1">
-                                <span className="text-[9px] font-black uppercase tracking-[0.15em] text-slate-600">
-                                    {group.label}
-                                </span>
+                    {navGroups.map((group) => {
+                        const isCollapsed = group.collapsible ? Boolean(collapsedGroups[group.id]) : false
+                        const hasActiveItem = group.items.some((item) => item.to === location.pathname)
+
+                        return (
+                            <div key={group.id} className="mb-2">
+                                {group.collapsible ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => toggleGroup(group.id)}
+                                        aria-expanded={!isCollapsed}
+                                        className="w-full px-6 pt-3 pb-1.5 flex items-center justify-between text-left group/header hover:bg-white/[0.02] rounded-lg transition-colors"
+                                    >
+                                        <span className={`text-[10px] font-black uppercase tracking-[0.15em] transition-colors ${hasActiveItem ? 'text-blue-400' : 'text-slate-500 group-hover/header:text-slate-300'}`}>
+                                            {group.label}
+                                        </span>
+                                        <ChevronDown
+                                            className={`h-3.5 w-3.5 text-slate-500 group-hover/header:text-slate-300 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : 'rotate-0'}`}
+                                        />
+                                    </button>
+                                ) : (
+                                    <div className="px-6 pt-3 pb-1">
+                                        <span className="text-[10px] font-black uppercase tracking-[0.15em] text-slate-500">
+                                            {group.label}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {!isCollapsed && (
+                                    <div className="px-3 space-y-0.5 mt-0.5">
+                                        {group.items.map((link) => (
+                                            <SidebarNavItem
+                                                key={link.to}
+                                                link={link}
+                                                isActive={location.pathname === link.to}
+                                                triageOpen={link.isTriage ? isOpen : false}
+                                                onClose={onClose}
+                                                onSchedulePrefetch={schedulePrefetch}
+                                                onCancelPrefetch={cancelPrefetch}
+                                            />
+                                        ))}
+                                    </div>
+                                )}
                             </div>
-                            <div className="px-3 space-y-0.5">
-                                {group.items.map((link) => (
-                                    <SidebarNavItem
-                                        key={link.to}
-                                        link={link}
-                                        isActive={location.pathname === link.to}
-                                        triageOpen={link.isTriage ? isOpen : false}
-                                        onClose={onClose}
-                                        onSchedulePrefetch={schedulePrefetch}
-                                        onCancelPrefetch={cancelPrefetch}
-                                    />
-                                ))}
-                            </div>
-                        </div>
-                    ))}
+                        )
+                    })}
                 </nav>
 
                 {/* Footer */}

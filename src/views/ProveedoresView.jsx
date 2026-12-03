@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { useProveedores, useHistorialCompras, useResumenProductosProveedor, invalidateProveedores } from '../hooks/useData'
+import { useProveedores, useHistorialCompras, useResumenProductosProveedor, useProveedoresConfig, invalidateProveedores } from '../hooks/useData'
 import { 
     Users, 
     Search, 
@@ -7,12 +7,15 @@ import {
     ArrowRight, 
     Loader2, 
     SearchCode,
-    GitMerge
+    GitMerge,
+    SlidersHorizontal
 } from 'lucide-react'
 import ProductAutocomplete from '../components/ProductAutocomplete'
 import * as api from '../services/api'
 import { ProveedoresMergeModal } from './proveedores/ProveedoresMergeModal'
 import { ProveedorProductDrawer } from './proveedores/ProveedorProductDrawer'
+import ProveedorReglasModal from './reposicion/ProveedorReglasModal'
+import { formatARS } from './reposicion/reposicionUtils'
 
 const shortDateFormatter = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit' })
 const fullDateFormatter = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -90,6 +93,14 @@ const ProveedoresView = () => {
     const [isMergeModalOpen, setIsMergeModalOpen] = useState(false)
     const [targetSupplierName, setTargetSupplierName] = useState('')
     const [isMergingProgress, setIsMergingProgress] = useState(false)
+    const [isRulesModalOpen, setIsRulesModalOpen] = useState(false)
+
+    const { data: configsList } = useProveedoresConfig()
+    const selectedSupplierConfig = useMemo(() => {
+        if (!selectedSupplier?.nombre || !configsList) return null
+        const key = String(selectedSupplier.nombre).trim().toUpperCase()
+        return configsList.find((c) => String(c.proveedor || '').trim().toUpperCase() === key) || null
+    }, [selectedSupplier, configsList])
 
     const handleMerge = async () => {
         if (!selectedSupplier || !targetSupplierName) return
@@ -197,8 +208,37 @@ const ProveedoresView = () => {
                                 <p className="text-slate-500 text-sm font-medium">
                                     Última compra: {selectedSupplier.ultima_compra ? fullDateFormatter.format(new Date(selectedSupplier.ultima_compra)) : '-'}
                                 </p>
+                                {selectedSupplierConfig && (
+                                    <div className="flex flex-wrap gap-2 mt-2 text-[11px] font-bold text-slate-300">
+                                        {Number(selectedSupplierConfig.monto_minimo || 0) > 0 && (
+                                            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300">
+                                                Mín: {formatARS(selectedSupplierConfig.monto_minimo)}
+                                            </span>
+                                        )}
+                                        {Number(selectedSupplierConfig.unidades_minimas || 0) > 0 && (
+                                            <span className="px-2 py-0.5 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-300">
+                                                Mín: {selectedSupplierConfig.unidades_minimas} u.
+                                            </span>
+                                        )}
+                                        {Number(selectedSupplierConfig.skus_minimos || 0) > 0 && (
+                                            <span className="px-2 py-0.5 rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-300">
+                                                Mín: {selectedSupplierConfig.skus_minimos} prod.
+                                            </span>
+                                        )}
+                                        <span className="px-2 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300">
+                                            {selectedSupplierConfig.cualquier_dia ? 'Cualquier día' : (selectedSupplierConfig.dias_pedido || []).join(', ') || 'Días fijos'}
+                                            {' · '}Entrega {selectedSupplierConfig.dias_entrega ?? 1}d
+                                        </span>
+                                    </div>
+                                )}
                             </div>
-                            <div className="flex flex-wrap gap-4">
+                            <div className="flex flex-wrap gap-3 items-center">
+                                <button type="button"
+                                    onClick={() => setIsRulesModalOpen(true)}
+                                    className="flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-2xl text-blue-400 hover:bg-blue-500/20 transition-all text-xs font-black"
+                                >
+                                    <SlidersHorizontal size={14} /> Reglas
+                                </button>
                                 <button type="button" 
                                     onClick={() => setIsMergeModalOpen(true)}
                                     className="flex items-center gap-2 px-4 py-2 bg-amber-500/10 border border-amber-500/20 rounded-2xl text-amber-500 hover:bg-amber-500/20 transition-all text-xs font-black"
@@ -283,6 +323,13 @@ const ProveedoresView = () => {
                 selectedSupplier={selectedSupplier}
                 proveedores={proveedores}
                 handleMerge={handleMerge}
+            />
+
+            <ProveedorReglasModal
+                isOpen={isRulesModalOpen}
+                onClose={() => setIsRulesModalOpen(false)}
+                proveedor={selectedSupplier?.nombre}
+                initialConfig={selectedSupplierConfig}
             />
         </div>
     )

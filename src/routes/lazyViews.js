@@ -21,6 +21,7 @@ export const ROUTE_LOADERS = {
     '/secciones': () => import('../views/ReporteSeccionesView'),
     '/comparador-ventas': () => import('../views/ComparadorVentasView'),
     '/radar-precios': () => import('../views/RadarPreciosMesView'),
+    '/reposicion': () => import('../views/ReposicionView'),
     '/finanzas': () => import('../finanzas/FinanzasApp'),
 }
 
@@ -60,4 +61,5 @@ export const CarteraView = lazy(ROUTE_LOADERS['/cartera'])
 export const ReporteSeccionesView = lazy(ROUTE_LOADERS['/secciones'])
 export const ComparadorVentasView = lazy(ROUTE_LOADERS['/comparador-ventas'])
 export const RadarPreciosMesView = lazy(ROUTE_LOADERS['/radar-precios'])
+export const ReposicionView = lazy(ROUTE_LOADERS['/reposicion'])
 export const FinanzasApp = lazy(ROUTE_LOADERS['/finanzas'])
