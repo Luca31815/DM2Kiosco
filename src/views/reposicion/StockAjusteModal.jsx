@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { X, Check, Loader2, ClipboardCheck, AlertTriangle, Package } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import * as api from '../../services/api'
@@ -6,22 +6,13 @@ import { invalidatePredictiveStock } from '../../hooks/useData'
 
 const MERMA_MOTIVOS = ['Consumo propio', 'Vencido', 'Roto / Dañado', 'Faltante']
 
-const StockAjusteModal = ({ isOpen, onClose, product }) => {
+const StockAjusteModalContent = ({ onClose, product, availableSuppliers = [], onAssignSupplier }) => {
+    const [proveedor, setProveedor] = useState(() => product.proveedor_manual || '')
     const [tab, setTab] = useState('RECUENTO')
-    const [cantidad, setCantidad] = useState('')
+    const [cantidad, setCantidad] = useState(() => String(product.stock_estimado ?? 0))
     const [motivo, setMotivo] = useState('Consumo propio')
-    const [multiplo, setMultiplo] = useState('')
+    const [multiplo, setMultiplo] = useState(() => (product.bulto_manual ? String(product.bulto_manual) : ''))
     const [saving, setSaving] = useState(false)
-
-    useEffect(() => {
-        if (!isOpen || !product) return
-        setTab('RECUENTO')
-        setCantidad(String(product.stock_estimado ?? 0))
-        setMotivo('Consumo propio')
-        setMultiplo(product.bulto_manual ? String(product.bulto_manual) : '')
-    }, [isOpen, product])
-
-    if (!isOpen || !product) return null
 
     const handleSubmit = async (e) => {
         e.preventDefault()
@@ -48,6 +39,11 @@ const StockAjusteModal = ({ isOpen, onClose, product }) => {
                 }
             }
 
+            const currentManualProv = product.proveedor_manual || ''
+            if (onAssignSupplier && proveedor !== currentManualProv) {
+                onAssignSupplier(product, proveedor)
+            }
+
             toast.success(
                 tab === 'RECUENTO'
                     ? `Stock de ${product.nombre} calibrado a ${numQty} u.`
@@ -64,8 +60,8 @@ const StockAjusteModal = ({ isOpen, onClose, product }) => {
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-            <div className="w-full max-w-md rounded-3xl bg-slate-900 border border-white/10 shadow-2xl overflow-hidden">
-                <div className="px-6 py-5 border-b border-white/10 flex items-start justify-between gap-3">
+            <div className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl bg-slate-900 border border-white/10 shadow-2xl overflow-hidden">
+                <div className="px-6 py-5 border-b border-white/10 flex items-start justify-between gap-3 shrink-0">
                     <div className="min-w-0">
                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
                             Calibrar en Góndola
@@ -88,7 +84,7 @@ const StockAjusteModal = ({ isOpen, onClose, product }) => {
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-5">
+                <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto">
                     {/* Selector de modo */}
                     <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-950/70 border border-white/5">
                         <button
@@ -180,6 +176,26 @@ const StockAjusteModal = ({ isOpen, onClose, product }) => {
                         </div>
                     )}
 
+                    {/* Proveedor habitual */}
+                    {availableSuppliers.length > 0 && (
+                        <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-white/5 space-y-2">
+                            <span className="text-xs font-bold text-slate-300 block">Proveedor habitual</span>
+                            <select
+                                aria-label="Proveedor habitual del producto"
+                                value={proveedor}
+                                onChange={(e) => setProveedor(e.target.value)}
+                                className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-xs font-bold text-white outline-none focus:ring-2 focus:ring-blue-500/50"
+                            >
+                                <option value="" className="bg-slate-900">
+                                    Automático{product.ultimo_proveedor && !product.proveedor_manual ? ` (${product.ultimo_proveedor})` : ''}
+                                </option>
+                                {availableSuppliers.map((s) => (
+                                    <option key={s} value={s} className="bg-slate-900">{s}</option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
+
                     {/* Pack / bulto fijo opcional */}
                     <div className="p-3.5 rounded-2xl bg-slate-800/50 border border-white/5 space-y-2">
                         <div className="flex items-center justify-between text-xs">
@@ -224,6 +240,20 @@ const StockAjusteModal = ({ isOpen, onClose, product }) => {
                 </form>
             </div>
         </div>
+    )
+}
+
+const StockAjusteModal = ({ isOpen, onClose, product, availableSuppliers = [], onAssignSupplier }) => {
+    if (!isOpen || !product) return null
+    const modalKey = `${product.producto_id}-${product.stock_estimado ?? 0}-${product.proveedor_manual || ''}`
+    return (
+        <StockAjusteModalContent
+            key={modalKey}
+            onClose={onClose}
+            product={product}
+            availableSuppliers={availableSuppliers}
+            onAssignSupplier={onAssignSupplier}
+        />
     )
 }
 

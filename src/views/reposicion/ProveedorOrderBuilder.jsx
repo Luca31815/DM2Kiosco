@@ -13,6 +13,11 @@ import {
     Flame,
     Clock,
     PackageCheck,
+    ChevronDown,
+    ArrowUp,
+    ArrowDown,
+    EyeOff,
+    UserPlus,
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import {
@@ -29,7 +34,17 @@ const SupplierOrderCard = ({
     config,
     onEditRules,
     onAdjustStock,
+    collapsed = false,
+    onToggleCollapse,
+    canMoveUp = false,
+    canMoveDown = false,
+    onMoveUp,
+    onMoveDown,
+    availableSuppliers = [],
+    onAssignSupplier,
+    onHideProduct,
 }) => {
+    const isNoSupplier = group.proveedor === 'SIN PROVEEDOR'
     const [overrides, setOverrides] = useState({})
     const [expandedAll, setExpandedAll] = useState(false)
     const [includeTotal, setIncludeTotal] = useState(false)
@@ -181,11 +196,21 @@ const SupplierOrderCard = ({
     return (
         <article className="rounded-3xl bg-slate-900/90 border border-white/10 shadow-xl overflow-hidden">
             {/* Header del Proveedor */}
-            <div className="p-5 sm:p-6 border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-slate-900">
-                <div className="space-y-2 min-w-0">
+            <div className={`p-3.5 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-slate-900 ${collapsed ? '' : 'border-b border-white/10'} ${isNoSupplier ? 'border-l-4 border-l-amber-500/60' : ''}`}>
+                <div className="flex items-start gap-2 min-w-0">
+                <button
+                    type="button"
+                    onClick={onToggleCollapse}
+                    aria-expanded={!collapsed}
+                    aria-label={collapsed ? `Expandir ${group.proveedor}` : `Comprimir ${group.proveedor}`}
+                    className="mt-0.5 p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 border border-white/10 text-slate-300 shrink-0 transition-colors"
+                >
+                    <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${collapsed ? '-rotate-90' : ''}`} />
+                </button>
+                <div className="space-y-1.5 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">
-                            {group.proveedor}
+                            {isNoSupplier ? `Sin proveedor asignado (${group.items.length})` : group.proveedor}
                         </h3>
                         <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border ${statusBadge.cls}`}>
                             {statusBadge.text}
@@ -213,9 +238,10 @@ const SupplierOrderCard = ({
                         <span className="text-slate-500">· {group.items.length} productos asociados</span>
                     </div>
                 </div>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <div className="px-4 py-2 rounded-2xl bg-slate-950/70 border border-white/10 text-right">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <div className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-slate-950/70 border border-white/10 text-right">
                         <div className="text-[10px] font-black uppercase tracking-widest text-slate-500">Pedido actual</div>
                         <div className="text-lg font-black text-white tabular-nums">
                             {formatARS(evaluation.totalMonto)}
@@ -225,17 +251,44 @@ const SupplierOrderCard = ({
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={() => onEditRules(group.proveedor)}
-                        className="flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition-colors"
-                    >
-                        <SlidersHorizontal className="h-4 w-4 text-blue-400" />
-                        Reglas
-                    </button>
+                    {!isNoSupplier && (
+                        <>
+                            <div className="flex items-center rounded-xl bg-slate-950/70 border border-white/10 p-0.5">
+                                <button
+                                    type="button"
+                                    onClick={onMoveUp}
+                                    disabled={!canMoveUp}
+                                    aria-label={`Subir prioridad de ${group.proveedor}`}
+                                    title="Subir prioridad"
+                                    className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+                                >
+                                    <ArrowUp className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={onMoveDown}
+                                    disabled={!canMoveDown}
+                                    aria-label={`Bajar prioridad de ${group.proveedor}`}
+                                    title="Bajar prioridad"
+                                    className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
+                                >
+                                    <ArrowDown className="h-4 w-4" />
+                                </button>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => onEditRules(group.proveedor)}
+                                className="flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-xs font-bold text-slate-200 transition-colors"
+                            >
+                                <SlidersHorizontal className="h-4 w-4 text-blue-400" />
+                                Reglas
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
 
+            {!collapsed && (<>
             {/* Barras de progreso de reglas mínimas */}
             {evaluation.hasRules && (
                 <div className="px-5 sm:px-6 py-3.5 bg-slate-950/50 border-b border-white/5 grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -282,7 +335,7 @@ const SupplierOrderCard = ({
                     return (
                         <div
                             key={item.nombre}
-                            className={`px-5 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors ${
+                            className={`px-3.5 sm:px-6 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors ${
                                 item.selected ? 'bg-blue-500/[0.04]' : 'hover:bg-white/[0.02]'
                             }`}
                         >
@@ -332,7 +385,25 @@ const SupplierOrderCard = ({
                                 </div>
                             </div>
 
-                            <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0 pl-7 md:pl-0">
+                            <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0 min-w-0">
+                                {isNoSupplier && onAssignSupplier && (
+                                    <label className="inline-flex items-center gap-1 min-w-0 max-w-full">
+                                        <UserPlus className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                                        <select
+                                            aria-label={`Asignar proveedor a ${item.nombre}`}
+                                            value=""
+                                            onChange={(e) => {
+                                                if (e.target.value) onAssignSupplier(item, e.target.value)
+                                            }}
+                                            className="min-w-0 max-w-[170px] px-2 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-200 outline-none focus:ring-1 focus:ring-amber-400"
+                                        >
+                                            <option value="" className="bg-slate-900">Asignar proveedor…</option>
+                                            {availableSuppliers.map((s) => (
+                                                <option key={s} value={s} className="bg-slate-900 text-white">{s}</option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => onAdjustStock(item)}
@@ -341,6 +412,17 @@ const SupplierOrderCard = ({
                                 >
                                     <Sliders className="h-3.5 w-3.5" />
                                 </button>
+                                {onHideProduct && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onHideProduct(item)}
+                                        title="No mostrar más este producto"
+                                        aria-label={`No mostrar más ${item.nombre}`}
+                                        className="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+                                    >
+                                        <EyeOff className="h-3.5 w-3.5" />
+                                    </button>
+                                )}
 
                                 <div className="flex items-center rounded-xl bg-slate-950/70 border border-white/10 p-0.5">
                                     <button
@@ -369,7 +451,7 @@ const SupplierOrderCard = ({
                                     </button>
                                 </div>
 
-                                <div className="w-24 text-right font-black text-sm text-white tabular-nums">
+                                <div className="min-w-[4.5rem] sm:w-24 text-right font-black text-sm text-white tabular-nums">
                                     {formatARS(subtotal)}
                                 </div>
                             </div>
@@ -422,7 +504,7 @@ const SupplierOrderCard = ({
                         : `Ver los ${effectiveItems.length} productos del proveedor`}
                 </button>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
                     <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-white/10 text-[11px] font-bold text-slate-300 cursor-pointer select-none">
                         <input
                             type="checkbox"
@@ -454,18 +536,76 @@ const SupplierOrderCard = ({
                     </button>
                 </div>
             </div>
+            </>)}
         </article>
     )
 }
 
+const COLLAPSED_STORAGE_KEY = 'dm2_reposicion_collapsed_suppliers'
+const NO_SUPPLIER_KEY = 'SIN PROVEEDOR'
+
 const ProveedorOrderBuilder = ({
     products = [],
     configsMap = {},
+    priorityMap = {},
+    availableSuppliers = [],
     onEditRules,
     onAdjustStock,
+    onHideProduct,
+    onAssignSupplier,
+    onMoveSupplierPriority,
 }) => {
     const [search, setSearch] = useState('')
     const [onlyActionable, setOnlyActionable] = useState(true)
+    const [collapsedMap, setCollapsedMap] = useState(() => {
+        try {
+            const raw = localStorage.getItem(COLLAPSED_STORAGE_KEY)
+            return raw ? JSON.parse(raw) : {}
+        } catch {
+            return {}
+        }
+    })
+
+    const persistCollapsed = useCallback((next) => {
+        setCollapsedMap(next)
+        try {
+            localStorage.setItem(COLLAPSED_STORAGE_KEY, JSON.stringify(next))
+        } catch {
+            /* storage unavailable */
+        }
+    }, [])
+
+    const isCollapsed = useCallback(
+        (name) => (Object.prototype.hasOwnProperty.call(collapsedMap, name) ? Boolean(collapsedMap[name]) : name === NO_SUPPLIER_KEY),
+        [collapsedMap]
+    )
+
+    const compareSuppliers = useCallback((a, b) => {
+        if (a.proveedor === NO_SUPPLIER_KEY) return 1
+        if (b.proveedor === NO_SUPPLIER_KEY) return -1
+        const pa = Number(priorityMap[a.proveedor] ?? 100)
+        const pb = Number(priorityMap[b.proveedor] ?? 100)
+        if (pa !== pb) return pa - pb
+        if (b.criticosCount !== a.criticosCount) return b.criticosCount - a.criticosCount
+        if (b.maxScore !== a.maxScore) return b.maxScore - a.maxScore
+        return a.proveedor.localeCompare(b.proveedor)
+    }, [priorityMap])
+
+    const allSuppliersOrdered = useMemo(() => {
+        const stats = new Map()
+        for (const p of products) {
+            const prov = (p.ultimo_proveedor || NO_SUPPLIER_KEY).trim().toUpperCase()
+            if (prov === NO_SUPPLIER_KEY) continue
+            if (!stats.has(prov)) stats.set(prov, { proveedor: prov, criticosCount: 0, maxScore: 0 })
+            const s = stats.get(prov)
+            if (p.estado_urgencia === 'CRITICO') s.criticosCount += 1
+            s.maxScore = Math.max(s.maxScore, Number(p.prioridad_score || 0))
+        }
+        for (const name of Object.keys(priorityMap)) {
+            if (name !== NO_SUPPLIER_KEY && !stats.has(name)) stats.set(name, { proveedor: name, criticosCount: 0, maxScore: 0 })
+        }
+        return Array.from(stats.values()).sort(compareSuppliers).map((s) => s.proveedor)
+    }, [products, priorityMap, compareSuppliers])
 
     const groupedSuppliers = useMemo(() => {
         const groups = new Map()
@@ -502,11 +642,31 @@ const ProveedorOrderBuilder = ({
                 const prodMatch = g.items.some((it) => it.nombre?.toLowerCase().includes(needle))
                 return provMatch || prodMatch
             })
-            .sort((a, b) => {
-                if (b.criticosCount !== a.criticosCount) return b.criticosCount - a.criticosCount
-                return b.maxScore - a.maxScore
-            })
-    }, [products, search, onlyActionable])
+            .sort(compareSuppliers)
+    }, [products, search, onlyActionable, compareSuppliers])
+
+    const toggleCollapse = useCallback((name) => {
+        persistCollapsed({ ...collapsedMap, [name]: !isCollapsed(name) })
+    }, [collapsedMap, isCollapsed, persistCollapsed])
+
+    const setAllCollapsed = useCallback((value) => {
+        const next = { ...collapsedMap }
+        for (const g of groupedSuppliers) next[g.proveedor] = value
+        persistCollapsed(next)
+    }, [collapsedMap, groupedSuppliers, persistCollapsed])
+
+    const moveSupplier = useCallback((name, direction) => {
+        if (!onMoveSupplierPriority) return
+        const fullOrdered = allSuppliersOrdered
+        const visibleReal = groupedSuppliers.map((g) => g.proveedor).filter((n) => n !== NO_SUPPLIER_KEY)
+        const vIdx = visibleReal.indexOf(name)
+        const neighbor = visibleReal[vIdx + direction]
+        if (vIdx < 0 || !neighbor) return
+        const fromIdx = fullOrdered.indexOf(name)
+        const toIdx = fullOrdered.indexOf(neighbor)
+        if (fromIdx < 0 || toIdx < 0) return
+        onMoveSupplierPriority(fullOrdered, fromIdx, toIdx - fromIdx)
+    }, [onMoveSupplierPriority, allSuppliersOrdered, groupedSuppliers])
 
     return (
         <div className="space-y-5">
@@ -532,6 +692,22 @@ const ProveedorOrderBuilder = ({
                 >
                     {onlyActionable ? 'Solo con faltantes urgentes' : 'Mostrando todos los proveedores'}
                 </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => setAllCollapsed(true)}
+                        className="px-3 py-2 rounded-xl text-xs font-black bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors"
+                    >
+                        Comprimir todos
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setAllCollapsed(false)}
+                        className="px-3 py-2 rounded-xl text-xs font-black bg-slate-800 text-slate-300 hover:text-white border border-white/10 transition-colors"
+                    >
+                        Expandir todos
+                    </button>
+                </div>
             </div>
 
             {groupedSuppliers.length === 0 ? (
@@ -544,15 +720,28 @@ const ProveedorOrderBuilder = ({
                 </div>
             ) : (
                 <div className="space-y-5">
-                    {groupedSuppliers.map((group) => (
-                        <SupplierOrderCard
-                            key={group.proveedor}
-                            group={group}
-                            config={configsMap[group.proveedor] || null}
-                            onEditRules={onEditRules}
-                            onAdjustStock={onAdjustStock}
-                        />
-                    ))}
+                    {groupedSuppliers.map((group) => {
+                        const visibleReal = groupedSuppliers.map((g) => g.proveedor).filter((n) => n !== NO_SUPPLIER_KEY)
+                        const vIdx = visibleReal.indexOf(group.proveedor)
+                        return (
+                            <SupplierOrderCard
+                                key={group.proveedor}
+                                group={group}
+                                config={configsMap[group.proveedor] || null}
+                                onEditRules={onEditRules}
+                                onAdjustStock={onAdjustStock}
+                                collapsed={isCollapsed(group.proveedor)}
+                                onToggleCollapse={() => toggleCollapse(group.proveedor)}
+                                canMoveUp={vIdx > 0}
+                                canMoveDown={vIdx >= 0 && vIdx < visibleReal.length - 1}
+                                onMoveUp={() => moveSupplier(group.proveedor, -1)}
+                                onMoveDown={() => moveSupplier(group.proveedor, 1)}
+                                availableSuppliers={availableSuppliers}
+                                onAssignSupplier={onAssignSupplier}
+                                onHideProduct={onHideProduct}
+                            />
+                        )
+                    })}
                 </div>
             )}
         </div>

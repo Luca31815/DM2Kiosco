@@ -457,7 +457,7 @@ export const getN8nErrors = (options) => fetchTableData('logs_errores_n8n', { so
 
 export const getPredictiveStock = async (options = {}) => {
     if (isDemo()) return { data: [], count: 0 }
-    const { data, error } = await supabase.rpc('fn_prediccion_reposicion', {
+    const { data, error } = await supabase.rpc('fn_prediccion_reposicion_v2', {
         p_modo: options.modo || 'auto',
         p_dias_cobertura_default: options.diasCobertura || 7
     })
@@ -506,6 +506,45 @@ export const registrarAjusteAlmacen = async ({ producto_id, tipo, cantidad, moti
         throw error
     }
     if (data && data.success === false) throw new Error(data.error || 'Error registrando ajuste de stock')
+    return data
+}
+
+export const toggleOcultarProductoReposicion = async (producto_id, ocultar) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_toggle_ocultar_reposicion', {
+        p_producto_id: producto_id,
+        p_ocultar: Boolean(ocultar)
+    })
+    if (error) {
+        console.error('Error calling fn_toggle_ocultar_reposicion:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'No se pudo ocultar/mostrar el producto')
+    return data
+}
+
+export const asignarProveedorProducto = async (producto_id, proveedor) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_asignar_proveedor_producto', {
+        p_producto_id: producto_id,
+        p_proveedor: proveedor || null
+    })
+    if (error) {
+        console.error('Error calling fn_asignar_proveedor_producto:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'No se pudo asignar el proveedor')
+    return data
+}
+
+export const actualizarPrioridadesProveedores = async (ordenes) => {
+    if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo')
+    const { data, error } = await supabase.rpc('fn_actualizar_prioridades_proveedores', { p_ordenes: ordenes })
+    if (error) {
+        console.error('Error calling fn_actualizar_prioridades_proveedores:', error)
+        throw error
+    }
+    if (data && data.success === false) throw new Error(data.error || 'No se pudo guardar la prioridad')
     return data
 }
 

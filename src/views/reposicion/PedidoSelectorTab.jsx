@@ -13,6 +13,7 @@ import {
     CheckCircle2,
     AlertCircle,
     PackagePlus,
+    EyeOff,
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import {
@@ -38,6 +39,7 @@ const PedidoSelectorTab = ({
     onLoadUrgents,
     onClearDraft,
     onEditRules,
+    onHideProduct,
 }) => {
     const [search, setSearch] = useState('')
     const [filterProv, setFilterProv] = useState('TODOS')
@@ -157,9 +159,18 @@ const PedidoSelectorTab = ({
     }
 
     return (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start min-w-0">
+            {draftSummary.totalSkus > 0 && (
+                <button
+                    type="button"
+                    onClick={() => document.getElementById('pedidos-armados-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="lg:hidden w-full px-4 py-2.5 rounded-2xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-300 text-xs font-black"
+                >
+                    Ir a pedidos armados ({draftSummary.totalSkus}) ↓
+                </button>
+            )}
             {/* Columna Izquierda: Selector de Productos */}
-            <section className="xl:col-span-6 space-y-4 rounded-3xl bg-slate-900/90 border border-white/10 p-4 sm:p-5 shadow-xl">
+            <section className="lg:col-span-6 min-w-0 space-y-4 rounded-3xl bg-slate-900/90 border border-white/10 p-3.5 sm:p-5 shadow-xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
@@ -266,7 +277,7 @@ const PedidoSelectorTab = ({
                 </div>
 
                 {/* Lista de productos */}
-                <div className="space-y-2 max-h-[68vh] overflow-y-auto custom-scrollbar pr-1">
+                <div className="space-y-2 lg:max-h-[68vh] lg:overflow-y-auto custom-scrollbar lg:pr-1">
                     {visibleCatalog.length === 0 ? (
                         <div className="py-12 text-center text-sm text-slate-400">
                             No se encontraron productos con ese filtro.
@@ -313,6 +324,18 @@ const PedidoSelectorTab = ({
                                             </div>
                                         </div>
 
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                        {onHideProduct && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onHideProduct(prod)}
+                                                title="No mostrar más este producto"
+                                                aria-label={`No mostrar más ${prod.nombre}`}
+                                                className="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-slate-400 hover:text-rose-300 transition-colors"
+                                            >
+                                                <EyeOff className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
                                         {!isAdded ? (
                                             <button
                                                 type="button"
@@ -332,6 +355,7 @@ const PedidoSelectorTab = ({
                                                 <Trash2 className="h-3.5 w-3.5" />
                                             </button>
                                         )}
+                                        </div>
                                     </div>
 
                                     {isAdded && (
@@ -410,7 +434,7 @@ const PedidoSelectorTab = ({
             </section>
 
             {/* Columna Derecha: Mensajes separados por Proveedor */}
-            <section className="xl:col-span-6 space-y-4">
+            <section id="pedidos-armados-panel" className="lg:col-span-6 min-w-0 space-y-4">
                 <div className="rounded-3xl bg-slate-900/90 border border-white/10 p-4 sm:p-5 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 className="text-base sm:text-lg font-black text-white flex items-center gap-2">
@@ -601,7 +625,7 @@ const PedidoSelectorTab = ({
                                                 Mensaje listo para copiar y pegar
                                             </span>
                                         </div>
-                                        <pre className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 text-xs text-slate-200 font-sans whitespace-pre-wrap leading-relaxed select-all">
+                                        <pre className="p-3.5 rounded-2xl bg-slate-900 border border-white/10 text-xs text-slate-200 font-sans whitespace-pre-wrap break-words leading-relaxed select-all">
                                             {messageText}
                                         </pre>
                                         <div className="flex flex-wrap items-center justify-end gap-2">

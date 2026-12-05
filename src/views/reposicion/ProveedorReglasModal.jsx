@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { X, Save, Loader2, SlidersHorizontal, Calendar, Truck, DollarSign, Package, Layers, Phone } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import * as api from '../../services/api'
@@ -17,30 +17,24 @@ const DEFAULT_FORM = {
     notas: '',
 }
 
-const ProveedorReglasModal = ({ isOpen, onClose, proveedor, initialConfig }) => {
-    const [form, setForm] = useState(DEFAULT_FORM)
+const buildInitialForm = (initialConfig) => {
+    if (!initialConfig) return DEFAULT_FORM
+    return {
+        monto_minimo: Number(initialConfig.monto_minimo || 0),
+        unidades_minimas: Number(initialConfig.unidades_minimas || 0),
+        skus_minimos: Number(initialConfig.skus_minimos || 0),
+        dias_cobertura_objetivo: Number(initialConfig.dias_cobertura_objetivo || 7),
+        dias_entrega: Number(initialConfig.dias_entrega ?? 1),
+        cualquier_dia: initialConfig.cualquier_dia !== false,
+        dias_pedido: Array.isArray(initialConfig.dias_pedido) ? initialConfig.dias_pedido : [],
+        telefono_whatsapp: initialConfig.telefono_whatsapp || '',
+        notas: initialConfig.notas || '',
+    }
+}
+
+const ProveedorReglasModalContent = ({ onClose, proveedor, initialConfig }) => {
+    const [form, setForm] = useState(() => buildInitialForm(initialConfig))
     const [saving, setSaving] = useState(false)
-
-    useEffect(() => {
-        if (!isOpen) return
-        if (initialConfig) {
-            setForm({
-                monto_minimo: Number(initialConfig.monto_minimo || 0),
-                unidades_minimas: Number(initialConfig.unidades_minimas || 0),
-                skus_minimos: Number(initialConfig.skus_minimos || 0),
-                dias_cobertura_objetivo: Number(initialConfig.dias_cobertura_objetivo || 7),
-                dias_entrega: Number(initialConfig.dias_entrega ?? 1),
-                cualquier_dia: initialConfig.cualquier_dia !== false,
-                dias_pedido: Array.isArray(initialConfig.dias_pedido) ? initialConfig.dias_pedido : [],
-                telefono_whatsapp: initialConfig.telefono_whatsapp || '',
-                notas: initialConfig.notas || '',
-            })
-        } else {
-            setForm(DEFAULT_FORM)
-        }
-    }, [isOpen, initialConfig])
-
-    if (!isOpen || !proveedor) return null
 
     const toggleDay = (day) => {
         setForm((prev) => {
@@ -73,8 +67,8 @@ const ProveedorReglasModal = ({ isOpen, onClose, proveedor, initialConfig }) => 
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
-            <div className="w-full max-w-lg rounded-3xl bg-slate-900 border border-white/10 shadow-2xl overflow-hidden">
-                <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between bg-slate-900/90">
+            <div className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-3xl bg-slate-900 border border-white/10 shadow-2xl overflow-hidden">
+                <div className="px-6 py-5 border-b border-white/10 flex items-center justify-between bg-slate-900/90 shrink-0">
                     <div className="flex items-center gap-3 min-w-0">
                         <div className="p-2.5 rounded-xl bg-blue-500/15 border border-blue-500/25 text-blue-400">
                             <SlidersHorizontal className="h-5 w-5" />
@@ -94,7 +88,7 @@ const ProveedorReglasModal = ({ isOpen, onClose, proveedor, initialConfig }) => 
                     </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto custom-scrollbar">
+                <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto custom-scrollbar">
                     {/* Mínimos de compra */}
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <label className="block space-y-1.5">
@@ -262,6 +256,19 @@ const ProveedorReglasModal = ({ isOpen, onClose, proveedor, initialConfig }) => 
                 </form>
             </div>
         </div>
+    )
+}
+
+const ProveedorReglasModal = ({ isOpen, onClose, proveedor, initialConfig }) => {
+    if (!isOpen || !proveedor) return null
+    const modalKey = `${proveedor}-${initialConfig?.updated_at || 'new'}`
+    return (
+        <ProveedorReglasModalContent
+            key={modalKey}
+            onClose={onClose}
+            proveedor={proveedor}
+            initialConfig={initialConfig}
+        />
     )
 }
 
