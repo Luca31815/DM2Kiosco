@@ -74,6 +74,10 @@ export const CONFIANZA_META = {
     },
 }
 
+const AR_PACE_DECIMAL_FMT = new Intl.NumberFormat('es-AR', {
+    maximumFractionDigits: 1,
+})
+
 export function formatARS(value) {
     const num = Number(value || 0)
     return new Intl.NumberFormat('es-AR', {
@@ -81,6 +85,28 @@ export function formatARS(value) {
         currency: 'ARS',
         maximumFractionDigits: 0,
     }).format(Number.isFinite(num) ? num : 0)
+}
+
+export function formatSalesPace(ventasDiarias) {
+    const v = Number(ventasDiarias || 0)
+    if (!Number.isFinite(v) || v <= 0) {
+        return { label: 'Sin ventas', shortLabel: 'Sin ventas', isZero: true }
+    }
+    const diasPorUnidad = 1 / v
+    if (diasPorUnidad >= 1.5) {
+        const dias = Math.round(diasPorUnidad)
+        if (dias > 90) {
+            return { label: '1 cada +90 días', shortLabel: '1 c/+90d', isZero: false }
+        }
+        return { label: `1 cada ${dias} días`, shortLabel: `1 c/${dias}d`, isZero: false }
+    }
+    const rounded = v >= 10 ? Math.round(v) : Math.round(v * 10) / 10
+    const formatted = AR_PACE_DECIMAL_FMT.format(rounded)
+    return {
+        label: `~${formatted} u/día`,
+        shortLabel: `~${formatted}/día`,
+        isZero: false,
+    }
 }
 
 export function getSupplierScheduleInfo(config, nowDate = new Date()) {
@@ -261,11 +287,64 @@ export function getSmartFillerSuggestions(allSupplierProducts = [], selectedName
         .slice(0, limit)
 }
 
+export function isCigarrilloProduct(item) {
+    const cat = String(item?.categoria || '').trim().toUpperCase()
+    const sub = String(item?.subcategoria || '').trim().toUpperCase()
+    if (sub === 'CIGARRILLOS') return true
+    if (!cat.includes('CIGARRILLO')) return false
+    return (
+        !sub.includes('ENCENDEDOR')
+        && !sub.includes('ACCESORIO')
+        && !sub.includes('TABACO')
+        && !sub.includes('SEDA')
+    )
+}
+
+export function getItemPackMeta(item) {
+    if (isCigarrilloProduct(item)) {
+        return { supportsPack: true, kind: 'cigarrillo', packSize: 10, stepPack: 5 }
+    }
+    const bulto = Math.max(1, Math.round(Number(item?.bulto_efectivo || 1)))
+    if (bulto > 1) {
+        return { supportsPack: true, kind: 'pack', packSize: bulto, stepPack: bulto }
+    }
+    return { supportsPack: false, kind: 'unit', packSize: 1, stepPack: 1 }
+}
+
+export function formatOrderQty(item, qtyFormatMap = null) {
+    const qty = Math.max(0, Math.round(Number(item?.qty || 0)))
+    const meta = getItemPackMeta(item)
+    const savedMode = qtyFormatMap && item?.nombre ? qtyFormatMap[item.nombre] : null
+    const mode = meta.supportsPack ? (savedMode === 'units' ? 'units' : 'pack') : 'units'
+
+    if (mode === 'pack') {
+        if (meta.kind === 'cigarrillo') {
+            if (qty > 0 && qty % 5 === 0) {
+                const enteros = Math.floor(qty / 10)
+                const medio = qty % 10 === 5
+                const token = enteros > 0 ? (medio ? `${enteros} 1/2` : String(enteros)) : '1/2'
+                return { mode: 'pack', effectivePack: true, token, linePrefix: token, meta }
+            }
+            return { mode: 'pack', effectivePack: false, token: `${qty} u.`, linePrefix: `${qty} x`, meta }
+        }
+        if (meta.kind === 'pack') {
+            if (qty > 0 && qty % meta.packSize === 0) {
+                const packs = qty / meta.packSize
+                const token = `${packs}x`
+                return { mode: 'pack', effectivePack: true, token, linePrefix: token, meta }
+            }
+            return { mode: 'pack', effectivePack: false, token: `${qty} u.`, linePrefix: `${qty} x`, meta }
+        }
+    }
+
+    return { mode: 'units', effectivePack: false, token: `${qty} u.`, linePrefix: `${qty} x`, meta }
+}
+
 export function buildWhatsAppOrderText(
     proveedor,
     selectedItems = [],
     totalEstimado = 0,
-    { includeTotal = false, headerPrefix = true } = {}
+    { includeTotal = false, headerPrefix = true, qtyFormatMap = null } = {}
 ) {
     const validItems = selectedItems.filter((item) => Number(item.qty || 0) > 0)
     if (validItems.length === 0) return ''
@@ -279,7 +358,8 @@ export function buildWhatsAppOrderText(
     }
 
     for (const item of validItems) {
-        lines.push(`• ${item.qty} x ${item.nombre}`)
+        const { linePrefix } = formatOrderQty(item, qtyFormatMap)
+        lines.push(`• ${linePrefix} ${item.nombre}`)
     }
 
     if (includeTotal) {
@@ -328,6 +408,8 @@ export function groupOrderDraftBySupplier(draftMap = {}, productsMap = new Map()
             qty,
             ultimo_costo: costoUnit,
             bulto_efectivo: Number(prod?.bulto_efectivo || 1),
+            categoria: prod?.categoria || '',
+            subcategoria: prod?.subcategoria || '',
             stock_estimado: prod?.stock_estimado ?? 0,
             estado_urgencia: prod?.estado_urgencia || 'OK',
             subtotal,

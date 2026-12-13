@@ -5,6 +5,7 @@ import {
     CONFIANZA_META,
     METODO_LABELS,
     formatARS,
+    formatSalesPace,
     filterPredictiveProducts,
 } from './reposicionUtils'
 
@@ -167,7 +168,7 @@ const UrgencyRadarTab = ({
                                 </div>
                                 <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-400">
                                     <span>Stock: <strong className="text-white">{row.stock_estimado} u.</strong> <span className="text-slate-500">(hist {row.stock_historico})</span></span>
-                                    <span>Ritmo: <strong className="text-white">{row.ventas_diarias_promedio} u/día</strong></span>
+                                    <span>Ritmo: <strong className="text-white">{formatSalesPace(row.ventas_diarias_promedio).label}</strong></span>
                                     <span>Dura: <strong className="text-white">{row.dias_para_quiebre === null || row.dias_para_quiebre === undefined ? '—' : `${row.dias_para_quiebre}d`}</strong></span>
                                     <span>Sugerido: <strong className="text-white">{Number(row.cantidad_sugerida || 0) > 0 ? `${row.cantidad_sugerida} u. (${formatARS(row.costo_sugerido)})` : 'No hace falta'}</strong></span>
                                 </div>
@@ -302,7 +303,7 @@ const UrgencyRadarTab = ({
 
                                             <td className="py-3.5 px-3">
                                                 <div className="font-bold text-slate-200 tabular-nums">
-                                                    {row.ventas_diarias_promedio} u/día
+                                                    {formatSalesPace(row.ventas_diarias_promedio).label}
                                                 </div>
                                                 <div className="flex items-center gap-1.5 text-xs mt-0.5">
                                                     <span className="text-slate-500 tabular-nums">

@@ -14,12 +14,16 @@ import {
     CheckCircle2,
     AlertCircle,
     PackagePlus,
+    Package,
     EyeOff,
+    TrendingUp,
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
 import {
     URGENCY_META,
     formatARS,
+    formatSalesPace,
+    formatOrderQty,
     filterPredictiveProducts,
     groupOrderDraftBySupplier,
     evaluateSupplierOrder,
@@ -30,6 +34,7 @@ import InlineStockEditor from './InlineStockEditor'
 
 const CATALOG_PAGE_SIZE = 30
 const EMPTY_SAVING_MAP = {}
+const EMPTY_FORMAT_MAP = {}
 
 const PedidoSelectorTab = ({
     products = [],
@@ -45,6 +50,8 @@ const PedidoSelectorTab = ({
     onAdjustStock,
     onQuickAdjustStock,
     savingStockIds = EMPTY_SAVING_MAP,
+    qtyFormatMap = EMPTY_FORMAT_MAP,
+    onToggleQtyFormat,
     onHideProduct,
 }) => {
     const [search, setSearch] = useState('')
@@ -147,7 +154,7 @@ const PedidoSelectorTab = ({
     }
 
     const handleCopyAll = async () => {
-        const allText = buildAllSuppliersOrderText(supplierGroups, { includeTotal })
+        const allText = buildAllSuppliersOrderText(supplierGroups, { includeTotal, qtyFormatMap })
         if (!allText) return
         try {
             await navigator.clipboard.writeText(allText)
@@ -300,6 +307,10 @@ const PedidoSelectorTab = ({
                             const defaultProv = String(prod.ultimo_proveedor || 'SIN PROVEEDOR').trim().toUpperCase() || 'SIN PROVEEDOR'
                             const urg = URGENCY_META[prod.estado_urgencia] || URGENCY_META.OK
                             const leftEditKey = prod.producto_id ? `left:${prod.producto_id}` : null
+                            const pace = formatSalesPace(prod.ventas_diarias_promedio)
+                            const paceTitle = `Ritmo estimado: ${pace.label} (7d: ${prod.vendido_7d ?? 0} u. · 30d: ${prod.vendido_30d ?? 0} u.)`
+                            const draftQtyFmt = isAdded ? formatOrderQty({ ...prod, qty: draftItem.qty }, qtyFormatMap) : null
+                            const leftStep = draftQtyFmt && draftQtyFmt.mode === 'pack' ? draftQtyFmt.meta.stepPack : 1
 
                             return (
                                 <div
@@ -334,9 +345,20 @@ const PedidoSelectorTab = ({
                                             <div className="font-bold text-sm text-white leading-snug break-words">
                                                 {prod.nombre}
                                             </div>
-                                            <div className="text-[11px] text-slate-400 mt-0.5">
-                                                {defaultProv}
-                                                {prod.categoria ? ` · ${prod.categoria}` : ''}
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-400 mt-0.5">
+                                                <span>
+                                                    {defaultProv}
+                                                    {prod.categoria ? ` · ${prod.categoria}` : ''}
+                                                </span>
+                                                <span
+                                                    title={paceTitle}
+                                                    className={`inline-flex items-center gap-1 text-[10px] font-bold tabular-nums ${
+                                                        pace.isZero ? 'text-slate-500' : 'text-sky-300'
+                                                    }`}
+                                                >
+                                                    <TrendingUp className="h-3 w-3 shrink-0" />
+                                                    {pace.isZero ? pace.label : `Vende ${pace.label}`}
+                                                </span>
                                             </div>
                                         </div>
 
@@ -405,39 +427,59 @@ const PedidoSelectorTab = ({
                                                 </select>
                                             </div>
 
-                                            <div className="flex items-center rounded-xl bg-slate-900 border border-white/10 p-0.5 shrink-0">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        const next = Math.max(0, Number(draftItem.qty) - bulto)
-                                                        if (next <= 0) onRemoveItem(prod.nombre)
-                                                        else onAddOrUpdateItem(prod.nombre, draftItem.proveedor, next)
-                                                    }}
-                                                    aria-label={`Restar ${bulto} a ${prod.nombre}`}
-                                                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                                >
-                                                    <Minus className="h-3.5 w-3.5" />
-                                                </button>
-                                                <input
-                                                    type="number"
-                                                    min="1"
-                                                    aria-label={`Cantidad en pedido para ${prod.nombre}`}
-                                                    value={draftItem.qty}
-                                                    onChange={(e) => {
-                                                        const val = Math.max(0, Math.round(Number(e.target.value || 0)))
-                                                        if (val <= 0) onRemoveItem(prod.nombre)
-                                                        else onAddOrUpdateItem(prod.nombre, draftItem.proveedor, val)
-                                                    }}
-                                                    className="w-14 text-center bg-transparent text-sm font-black text-white tabular-nums outline-none"
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onAddOrUpdateItem(prod.nombre, draftItem.proveedor, Number(draftItem.qty) + bulto)}
-                                                    aria-label={`Sumar ${bulto} a ${prod.nombre}`}
-                                                    className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
-                                                >
-                                                    <Plus className="h-3.5 w-3.5" />
-                                                </button>
+                                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                                {draftQtyFmt?.meta?.supportsPack && onToggleQtyFormat && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onToggleQtyFormat(prod.nombre)}
+                                                        title={draftQtyFmt.mode === 'pack'
+                                                            ? 'Modo pack/cartón en el mensaje. Tocá para pasar a unidades normales.'
+                                                            : 'Modo unidades normales. Tocá para volver a pack/cartón.'}
+                                                        aria-label={`Cambiar formato de pedido para ${prod.nombre}`}
+                                                        className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border text-[11px] font-black tabular-nums transition-colors ${
+                                                            draftQtyFmt.mode === 'pack'
+                                                                ? 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/35 text-indigo-200'
+                                                                : 'bg-slate-800/90 hover:bg-slate-700 border-white/10 text-slate-300'
+                                                        }`}
+                                                    >
+                                                        <Package className="h-3 w-3 shrink-0" />
+                                                        {draftQtyFmt.token}
+                                                    </button>
+                                                )}
+                                                <div className="flex items-center rounded-xl bg-slate-900 border border-white/10 p-0.5 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const next = Math.max(0, Number(draftItem.qty) - leftStep)
+                                                            if (next <= 0) onRemoveItem(prod.nombre)
+                                                            else onAddOrUpdateItem(prod.nombre, draftItem.proveedor, next)
+                                                        }}
+                                                        aria-label={`Restar ${leftStep} a ${prod.nombre}`}
+                                                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                                                    >
+                                                        <Minus className="h-3.5 w-3.5" />
+                                                    </button>
+                                                    <input
+                                                        type="number"
+                                                        min="1"
+                                                        aria-label={`Cantidad en pedido para ${prod.nombre}`}
+                                                        value={draftItem.qty}
+                                                        onChange={(e) => {
+                                                            const val = Math.max(0, Math.round(Number(e.target.value || 0)))
+                                                            if (val <= 0) onRemoveItem(prod.nombre)
+                                                            else onAddOrUpdateItem(prod.nombre, draftItem.proveedor, val)
+                                                        }}
+                                                        className="w-14 text-center bg-transparent text-sm font-black text-white tabular-nums outline-none"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onAddOrUpdateItem(prod.nombre, draftItem.proveedor, Number(draftItem.qty) + leftStep)}
+                                                        aria-label={`Sumar ${leftStep} a ${prod.nombre}`}
+                                                        className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+                                                    >
+                                                        <Plus className="h-3.5 w-3.5" />
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
                                     )}
@@ -510,7 +552,7 @@ const PedidoSelectorTab = ({
                         {supplierGroups.map((group) => {
                             const cfg = configsMap[group.proveedor] || null
                             const evaluation = evaluateSupplierOrder(group.items, cfg)
-                            const messageText = buildWhatsAppOrderText(group.proveedor, group.items, group.totalMonto, { includeTotal })
+                            const messageText = buildWhatsAppOrderText(group.proveedor, group.items, group.totalMonto, { includeTotal, qtyFormatMap })
                             const phone = cfg?.telefono_whatsapp ? String(cfg.telefono_whatsapp).replace(/[^\d]/g, '') : ''
                             const whatsappUrl = phone && messageText
                                 ? `https://wa.me/${phone}?text=${encodeURIComponent(messageText)}`
@@ -572,10 +614,15 @@ const PedidoSelectorTab = ({
                                     {/* Ítems editables */}
                                     <div className="divide-y divide-white/5 max-h-60 overflow-y-auto custom-scrollbar">
                                         {group.items.map((item) => {
-                                            const step = Math.max(1, Number(item.bulto_efectivo || 1))
                                             const fullProd = productsMap.get(item.nombre) || null
                                             const itemUrg = URGENCY_META[fullProd?.estado_urgencia || item.estado_urgencia] || URGENCY_META.OK
                                             const rightEditKey = fullProd?.producto_id ? `right:${fullProd.producto_id}` : null
+                                            const pace = fullProd ? formatSalesPace(fullProd.ventas_diarias_promedio) : null
+                                            const paceTitle = fullProd && pace
+                                                ? `Ritmo estimado: ${pace.label} (7d: ${fullProd.vendido_7d ?? 0} u. · 30d: ${fullProd.vendido_30d ?? 0} u.)`
+                                                : ''
+                                            const rightQtyFmt = formatOrderQty(item, qtyFormatMap)
+                                            const step = rightQtyFmt.mode === 'pack' ? rightQtyFmt.meta.stepPack : 1
                                             return (
                                                 <div key={item.nombre} className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="min-w-0 flex-1">
@@ -595,6 +642,17 @@ const PedidoSelectorTab = ({
                                                                 onCancelEdit={() => setEditingStockKey(null)}
                                                                 onSaveStock={onQuickAdjustStock}
                                                             />
+                                                            {pace && (
+                                                                <span
+                                                                    title={paceTitle}
+                                                                    className={`inline-flex items-center gap-0.5 text-[10px] font-bold tabular-nums ${
+                                                                        pace.isZero ? 'text-slate-500' : 'text-sky-300'
+                                                                    }`}
+                                                                >
+                                                                    <TrendingUp className="h-2.5 w-2.5 shrink-0" />
+                                                                    {pace.shortLabel}
+                                                                </span>
+                                                            )}
                                                             <select
                                                                 aria-label={`Mover ${item.nombre} a otro proveedor`}
                                                                 value={item.proveedor}
@@ -613,7 +671,25 @@ const PedidoSelectorTab = ({
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-1 shrink-0">
+                                                    <div className="flex flex-wrap items-center justify-end gap-1 shrink-0">
+                                                        {rightQtyFmt.meta.supportsPack && onToggleQtyFormat && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onToggleQtyFormat(item.nombre)}
+                                                                title={rightQtyFmt.mode === 'pack'
+                                                                    ? 'Modo pack/cartón en el mensaje. Tocá para pasar a unidades normales.'
+                                                                    : 'Modo unidades normales. Tocá para volver a pack/cartón.'}
+                                                                aria-label={`Cambiar formato de pedido para ${item.nombre}`}
+                                                                className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[10px] font-black tabular-nums transition-colors ${
+                                                                    rightQtyFmt.mode === 'pack'
+                                                                        ? 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/35 text-indigo-200'
+                                                                        : 'bg-slate-800/90 hover:bg-slate-700 border-white/10 text-slate-300'
+                                                                }`}
+                                                            >
+                                                                <Package className="h-3 w-3 shrink-0" />
+                                                                {rightQtyFmt.token}
+                                                            </button>
+                                                        )}
                                                         {onAdjustStock && fullProd?.producto_id && (
                                                             <button
                                                                 type="button"

@@ -13,6 +13,7 @@ import {
     Flame,
     Clock,
     PackageCheck,
+    Package,
     ChevronDown,
     ArrowUp,
     ArrowDown,
@@ -23,11 +24,15 @@ import { toast } from 'react-hot-toast'
 import {
     URGENCY_META,
     formatARS,
+    formatSalesPace,
+    formatOrderQty,
     getSupplierScheduleInfo,
     evaluateSupplierOrder,
     getSmartFillerSuggestions,
     buildWhatsAppOrderText,
 } from './reposicionUtils'
+
+const EMPTY_FORMAT_MAP = {}
 
 const SupplierOrderCard = ({
     group,
@@ -43,6 +48,8 @@ const SupplierOrderCard = ({
     availableSuppliers = [],
     onAssignSupplier,
     onHideProduct,
+    qtyFormatMap = EMPTY_FORMAT_MAP,
+    onToggleQtyFormat,
 }) => {
     const isNoSupplier = group.proveedor === 'SIN PROVEEDOR'
     const [overrides, setOverrides] = useState({})
@@ -116,7 +123,8 @@ const SupplierOrderCard = ({
     }, [initialSelection])
 
     const stepItemQty = useCallback((item, delta) => {
-        const step = Math.max(1, Number(item.bulto_efectivo || 1))
+        const qtyFmt = formatOrderQty(item, qtyFormatMap)
+        const step = qtyFmt.mode === 'pack' ? qtyFmt.meta.stepPack : 1
         setOverrides((prev) => {
             const cur = prev[item.nombre]
             const curQty = cur ? cur.qty : (initialSelection[item.nombre]?.qty ?? (Number(item.cantidad_sugerida || 0) || step))
@@ -129,7 +137,7 @@ const SupplierOrderCard = ({
                 },
             }
         })
-    }, [initialSelection])
+    }, [initialSelection, qtyFormatMap])
 
     const setDirectQty = useCallback((item, rawVal) => {
         const nextQty = Math.max(0, Math.round(Number(rawVal || 0)))
@@ -154,7 +162,7 @@ const SupplierOrderCard = ({
     }, [])
 
     const handleCopyWhatsApp = async () => {
-        const text = buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal })
+        const text = buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal, qtyFormatMap })
         if (!text) {
             toast.error('Seleccioná al menos un producto para copiar el pedido')
             return
@@ -190,7 +198,7 @@ const SupplierOrderCard = ({
 
     const whatsappPhone = config?.telefono_whatsapp ? String(config.telefono_whatsapp).replace(/[^\d]/g, '') : ''
     const whatsappHref = whatsappPhone && selectedItems.length > 0
-        ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal }))}`
+        ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(buildWhatsAppOrderText(group.proveedor, selectedItems, evaluation.totalMonto, { includeTotal, qtyFormatMap }))}`
         : null
 
     return (
@@ -331,6 +339,7 @@ const SupplierOrderCard = ({
                     const urg = URGENCY_META[item.estado_urgencia] || URGENCY_META.OK
                     const bulto = Math.max(1, Number(item.bulto_efectivo || 1))
                     const subtotal = item.selected ? Math.round(item.qty * Number(item.ultimo_costo || 0)) : 0
+                    const qtyFmt = formatOrderQty({ ...item, qty: item.displayQty }, qtyFormatMap)
 
                     return (
                         <div
@@ -366,7 +375,7 @@ const SupplierOrderCard = ({
                                             Stock est.: <strong className="text-slate-200">{item.stock_estimado} u.</strong>
                                         </span>
                                         <span>
-                                            Ritmo: <strong className="text-slate-200">{item.ventas_diarias_promedio} u/día</strong>
+                                            Ritmo: <strong className="text-slate-200">{formatSalesPace(item.ventas_diarias_promedio).label}</strong>
                                         </span>
                                         {item.dias_para_quiebre !== null && item.dias_para_quiebre !== undefined && (
                                             <span>
@@ -385,7 +394,25 @@ const SupplierOrderCard = ({
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0 min-w-0">
+                                <div className="flex flex-wrap items-center justify-between md:justify-end gap-2 shrink-0 min-w-0">
+                                {qtyFmt.meta.supportsPack && onToggleQtyFormat && (
+                                    <button
+                                        type="button"
+                                        onClick={() => onToggleQtyFormat(item.nombre)}
+                                        title={qtyFmt.mode === 'pack'
+                                            ? 'Modo pack/cartón en el mensaje. Tocá para pasar a unidades normales.'
+                                            : 'Modo unidades normales. Tocá para volver a pack/cartón.'}
+                                        aria-label={`Cambiar formato de pedido para ${item.nombre}`}
+                                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-black tabular-nums transition-colors ${
+                                            qtyFmt.mode === 'pack'
+                                                ? 'bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-400/35 text-indigo-200'
+                                                : 'bg-slate-800/90 hover:bg-slate-700 border-white/10 text-slate-300'
+                                        }`}
+                                    >
+                                        <Package className="h-3 w-3 shrink-0" />
+                                        {qtyFmt.token}
+                                    </button>
+                                )}
                                 {isNoSupplier && onAssignSupplier && (
                                     <label className="inline-flex items-center gap-1 min-w-0 max-w-full">
                                         <UserPlus className="h-3.5 w-3.5 text-amber-400 shrink-0" />
@@ -476,7 +503,7 @@ const SupplierOrderCard = ({
                                 <div className="min-w-0">
                                     <div className="text-xs font-bold text-white truncate">{f.nombre}</div>
                                     <div className="text-[11px] text-slate-400">
-                                        Dura {f.dias_para_quiebre ?? '-'}d · {f.ventas_diarias_promedio} u/día · +{f.fillerQty} u. ({formatARS(f.fillerCosto)})
+                                        Dura {f.dias_para_quiebre ?? '-'}d · {formatSalesPace(f.ventas_diarias_promedio).shortLabel} · +{f.fillerQty} u. ({formatARS(f.fillerCosto)})
                                     </div>
                                 </div>
                                 <button
@@ -549,6 +576,8 @@ const ProveedorOrderBuilder = ({
     configsMap = {},
     priorityMap = {},
     availableSuppliers = [],
+    qtyFormatMap = EMPTY_FORMAT_MAP,
+    onToggleQtyFormat,
     onEditRules,
     onAdjustStock,
     onHideProduct,
@@ -739,6 +768,8 @@ const ProveedorOrderBuilder = ({
                                 availableSuppliers={availableSuppliers}
                                 onAssignSupplier={onAssignSupplier}
                                 onHideProduct={onHideProduct}
+                                qtyFormatMap={qtyFormatMap}
+                                onToggleQtyFormat={onToggleQtyFormat}
                             />
                         )
                     })}

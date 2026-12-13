@@ -27,6 +27,7 @@ import ProveedorReglasModal from './reposicion/ProveedorReglasModal'
 import ProductosOcultosModal from './reposicion/ProductosOcultosModal'
 
 const ORDER_DRAFT_STORAGE_KEY = 'dm2_reposicion_pedido_draft_v1'
+const QTY_FORMAT_STORAGE_KEY = 'dm2_reposicion_qty_format_v1'
 const NO_SUPPLIER = 'SIN PROVEEDOR'
 
 const CALC_MODES = [
@@ -77,6 +78,14 @@ const ReposicionView = () => {
             return {}
         }
     })
+    const [qtyFormatMap, setQtyFormatMap] = useState(() => {
+        try {
+            const raw = localStorage.getItem(QTY_FORMAT_STORAGE_KEY)
+            return raw ? JSON.parse(raw) : {}
+        } catch {
+            return {}
+        }
+    })
 
     useEffect(() => {
         try {
@@ -85,6 +94,27 @@ const ReposicionView = () => {
             /* storage unavailable */
         }
     }, [orderDraft])
+
+    useEffect(() => {
+        try {
+            localStorage.setItem(QTY_FORMAT_STORAGE_KEY, JSON.stringify(qtyFormatMap))
+        } catch {
+            /* storage unavailable */
+        }
+    }, [qtyFormatMap])
+
+    const handleToggleQtyFormat = useCallback((nombre) => {
+        if (!nombre) return
+        setQtyFormatMap((prev) => {
+            const next = { ...prev }
+            if (next[nombre] === 'units') {
+                delete next[nombre]
+            } else {
+                next[nombre] = 'units'
+            }
+            return next
+        })
+    }, [])
 
     const { data: rawProducts, loading, mutate } = usePredictiveStock({ modo })
     const { data: configsList } = useProveedoresConfig()
@@ -525,6 +555,8 @@ const ReposicionView = () => {
                     configsMap={configsMap}
                     priorityMap={priorityMap}
                     availableSuppliers={availableSuppliers}
+                    qtyFormatMap={qtyFormatMap}
+                    onToggleQtyFormat={handleToggleQtyFormat}
                     onEditRules={(prov) => setEditingSupplierRules(prov)}
                     onAdjustStock={(prod) => setAdjustingProduct(prod)}
                     onHideProduct={handleHideProduct}
@@ -546,6 +578,8 @@ const ReposicionView = () => {
                     onAdjustStock={(prod) => setAdjustingProduct(prod)}
                     onQuickAdjustStock={handleQuickStockRecount}
                     savingStockIds={savingStockIds}
+                    qtyFormatMap={qtyFormatMap}
+                    onToggleQtyFormat={handleToggleQtyFormat}
                     onHideProduct={handleHideProduct}
                 />
             ) : (
