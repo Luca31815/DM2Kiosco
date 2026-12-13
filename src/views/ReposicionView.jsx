@@ -66,6 +66,8 @@ const ReposicionView = () => {
     const [showHiddenModal, setShowHiddenModal] = useState(false)
     const [optimisticHidden, setOptimisticHidden] = useState({})
     const [optimisticSupplier, setOptimisticSupplier] = useState({})
+    const [optimisticStock, setOptimisticStock] = useState({})
+    const [savingStockIds, setSavingStockIds] = useState({})
     const [optimisticPriorities, setOptimisticPriorities] = useState({})
     const [orderDraft, setOrderDraft] = useState(() => {
         try {
@@ -97,13 +99,16 @@ const ReposicionView = () => {
                 : Boolean(p.ocultar_en_reposicion)
             const supEntry = optimisticSupplier[p.producto_id]
             const hasSupplierOverride = Boolean(supEntry && supEntry.baseRef === rawProducts)
+            const stockEntry = optimisticStock[p.producto_id]
+            const hasStockOverride = Boolean(stockEntry && stockEntry.baseRef === rawProducts)
             return {
                 ...p,
                 ocultar_en_reposicion: hidden,
                 ultimo_proveedor: hasSupplierOverride ? (supEntry.val || null) : p.ultimo_proveedor,
+                stock_estimado: hasStockOverride ? stockEntry.val : p.stock_estimado,
             }
         })
-    }, [rawProducts, optimisticHidden, optimisticSupplier])
+    }, [rawProducts, optimisticHidden, optimisticSupplier, optimisticStock])
 
     const activeProducts = useMemo(() => products.filter((p) => !p.ocultar_en_reposicion), [products])
     const hiddenProducts = useMemo(() => products.filter((p) => p.ocultar_en_reposicion), [products])
@@ -285,6 +290,40 @@ const ReposicionView = () => {
                 return next
             })
             toast.error(err?.message || 'No se pudo asignar el proveedor')
+        }
+    }, [rawProducts])
+
+    // ---- Recuento rápido inline de stock físico ----
+    const handleQuickStockRecount = useCallback(async (prod, newQty) => {
+        if (!prod?.producto_id) return false
+        const parsed = Number(newQty)
+        if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 0) {
+            toast.error('Ingresá un número entero mayor o igual a 0')
+            return false
+        }
+        const pid = prod.producto_id
+        setSavingStockIds((prev) => ({ ...prev, [pid]: true }))
+        try {
+            await api.registrarAjusteAlmacen({
+                producto_id: pid,
+                tipo: 'RECUENTO',
+                cantidad: parsed,
+                motivo: 'Recuento rápido desde Armar Pedido',
+            })
+            setOptimisticStock((prev) => ({ ...prev, [pid]: { val: parsed, baseRef: rawProducts } }))
+            toast.success(`Stock de ${prod.nombre} actualizado a ${parsed} u.`)
+            invalidatePredictiveStock()
+            return true
+        } catch (err) {
+            toast.error(err?.message || 'No se pudo actualizar el stock')
+            return false
+        } finally {
+            setSavingStockIds((prev) => {
+                if (!prev[pid]) return prev
+                const next = { ...prev }
+                delete next[pid]
+                return next
+            })
         }
     }, [rawProducts])
 
@@ -504,6 +543,9 @@ const ReposicionView = () => {
                     onLoadUrgents={handleLoadUrgentsToDraft}
                     onClearDraft={handleClearDraft}
                     onEditRules={(prov) => setEditingSupplierRules(prov)}
+                    onAdjustStock={(prod) => setAdjustingProduct(prod)}
+                    onQuickAdjustStock={handleQuickStockRecount}
+                    savingStockIds={savingStockIds}
                     onHideProduct={handleHideProduct}
                 />
             ) : (

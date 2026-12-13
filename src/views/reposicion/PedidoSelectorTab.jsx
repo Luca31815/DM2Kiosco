@@ -8,6 +8,7 @@ import {
     Check,
     MessageCircle,
     SlidersHorizontal,
+    Sliders,
     Sparkles,
     ShoppingCart,
     CheckCircle2,
@@ -25,8 +26,10 @@ import {
     buildWhatsAppOrderText,
     buildAllSuppliersOrderText,
 } from './reposicionUtils'
+import InlineStockEditor from './InlineStockEditor'
 
 const CATALOG_PAGE_SIZE = 30
+const EMPTY_SAVING_MAP = {}
 
 const PedidoSelectorTab = ({
     products = [],
@@ -39,6 +42,9 @@ const PedidoSelectorTab = ({
     onLoadUrgents,
     onClearDraft,
     onEditRules,
+    onAdjustStock,
+    onQuickAdjustStock,
+    savingStockIds = EMPTY_SAVING_MAP,
     onHideProduct,
 }) => {
     const [search, setSearch] = useState('')
@@ -48,6 +54,7 @@ const PedidoSelectorTab = ({
     const [visibleLimit, setVisibleLimit] = useState(CATALOG_PAGE_SIZE)
     const [includeTotal, setIncludeTotal] = useState(false)
     const [copiedKey, setCopiedKey] = useState(null)
+    const [editingStockKey, setEditingStockKey] = useState(null)
 
     const productsMap = useMemo(() => {
         const map = new Map()
@@ -292,6 +299,7 @@ const PedidoSelectorTab = ({
                                 : bulto
                             const defaultProv = String(prod.ultimo_proveedor || 'SIN PROVEEDOR').trim().toUpperCase() || 'SIN PROVEEDOR'
                             const urg = URGENCY_META[prod.estado_urgencia] || URGENCY_META.OK
+                            const leftEditKey = prod.producto_id ? `left:${prod.producto_id}` : null
 
                             return (
                                 <div
@@ -302,15 +310,23 @@ const PedidoSelectorTab = ({
                                             : 'bg-slate-950/60 border-white/5 hover:border-white/15'
                                     }`}
                                 >
-                                    <div className="flex items-start justify-between gap-3">
+                                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
                                         <div className="min-w-0 flex-1">
                                             <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${urg.badgeClass}`}>
                                                     {urg.label}
                                                 </span>
-                                                <span className="text-[10px] font-bold text-slate-400">
-                                                    Stock: <strong className="text-slate-200">{prod.stock_estimado} u.</strong>
-                                                </span>
+                                                <InlineStockEditor
+                                                    product={prod}
+                                                    fallbackStock={prod.stock_estimado ?? 0}
+                                                    isEditing={Boolean(leftEditKey && editingStockKey === leftEditKey)}
+                                                    isSaving={Boolean(prod.producto_id && savingStockIds[prod.producto_id])}
+                                                    onStartEdit={() => {
+                                                        if (leftEditKey) setEditingStockKey(leftEditKey)
+                                                    }}
+                                                    onCancelEdit={() => setEditingStockKey(null)}
+                                                    onSaveStock={onQuickAdjustStock}
+                                                />
                                                 <span className="text-[10px] text-slate-500">
                                                     Pack x{bulto} · {formatARS(prod.ultimo_costo)}/u
                                                 </span>
@@ -324,7 +340,18 @@ const PedidoSelectorTab = ({
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-1.5 shrink-0">
+                                        <div className="flex items-center justify-end gap-1.5 shrink-0">
+                                        {onAdjustStock && prod.producto_id && (
+                                            <button
+                                                type="button"
+                                                onClick={() => onAdjustStock(prod)}
+                                                title="Calibrar stock, merma, pack o proveedor"
+                                                aria-label={`Calibrar ${prod.nombre}`}
+                                                className="p-2 rounded-xl bg-slate-800/80 hover:bg-blue-500/20 border border-white/10 hover:border-blue-500/40 text-slate-400 hover:text-blue-300 transition-colors"
+                                            >
+                                                <Sliders className="h-3.5 w-3.5" />
+                                            </button>
+                                        )}
                                         {onHideProduct && (
                                             <button
                                                 type="button"
@@ -546,16 +573,33 @@ const PedidoSelectorTab = ({
                                     <div className="divide-y divide-white/5 max-h-60 overflow-y-auto custom-scrollbar">
                                         {group.items.map((item) => {
                                             const step = Math.max(1, Number(item.bulto_efectivo || 1))
+                                            const fullProd = productsMap.get(item.nombre) || null
+                                            const itemUrg = URGENCY_META[fullProd?.estado_urgencia || item.estado_urgencia] || URGENCY_META.OK
+                                            const rightEditKey = fullProd?.producto_id ? `right:${fullProd.producto_id}` : null
                                             return (
-                                                <div key={item.nombre} className="px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                <div key={item.nombre} className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                                                     <div className="min-w-0 flex-1">
-                                                        <div className="font-bold text-slate-200 truncate">{item.nombre}</div>
-                                                        <div className="flex items-center gap-2 mt-1">
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                            <span className={`h-2 w-2 rounded-full shrink-0 ${itemUrg.dotClass}`} title={itemUrg.label} />
+                                                            <div className="font-bold text-slate-200 truncate">{item.nombre}</div>
+                                                        </div>
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                            <InlineStockEditor
+                                                                product={fullProd}
+                                                                fallbackStock={item.stock_estimado ?? 0}
+                                                                isEditing={Boolean(rightEditKey && editingStockKey === rightEditKey)}
+                                                                isSaving={Boolean(fullProd?.producto_id && savingStockIds[fullProd.producto_id])}
+                                                                onStartEdit={() => {
+                                                                    if (rightEditKey) setEditingStockKey(rightEditKey)
+                                                                }}
+                                                                onCancelEdit={() => setEditingStockKey(null)}
+                                                                onSaveStock={onQuickAdjustStock}
+                                                            />
                                                             <select
                                                                 aria-label={`Mover ${item.nombre} a otro proveedor`}
                                                                 value={item.proveedor}
                                                                 onChange={(e) => onChangeSupplier(item.nombre, e.target.value)}
-                                                                className="px-2 py-0.5 rounded bg-slate-950 border border-white/10 text-[10px] font-bold text-slate-400 hover:text-white outline-none"
+                                                                className="max-w-[140px] sm:max-w-[165px] truncate px-2 py-0.5 rounded bg-slate-950 border border-white/10 text-[10px] font-bold text-slate-400 hover:text-white outline-none"
                                                             >
                                                                 {supplierOptionsForSelect.map((s) => (
                                                                     <option key={s} value={s} className="bg-slate-900 text-white">
@@ -569,7 +613,18 @@ const PedidoSelectorTab = ({
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        {onAdjustStock && fullProd?.producto_id && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => onAdjustStock(fullProd)}
+                                                                title="Calibrar stock, merma, pack o proveedor"
+                                                                aria-label={`Calibrar ${item.nombre}`}
+                                                                className="p-1.5 rounded-lg text-slate-500 hover:text-blue-300 hover:bg-blue-500/10 transition-colors"
+                                                            >
+                                                                <Sliders className="h-3.5 w-3.5" />
+                                                            </button>
+                                                        )}
                                                         <div className="flex items-center rounded-lg bg-slate-950/80 border border-white/10 p-0.5">
                                                             <button
                                                                 type="button"
