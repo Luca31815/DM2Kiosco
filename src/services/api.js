@@ -1095,6 +1095,57 @@ export const getTriagePendingCount = async () => {
     return count || 0;
 };
 
+export const buscarProductosCatalogo = async (query = '', options = {}) => {
+    if (isDemo()) return [];
+
+    const {
+        limit = 15,
+        excludeProductId = null,
+        excludeProductName = ''
+    } = options;
+
+    const { data, error } = await supabase.rpc('fn_buscar_productos_catalogo', {
+        p_search: (query || '').trim()
+    });
+
+    if (error) {
+        console.error('Error calling fn_buscar_productos_catalogo:', error);
+        return [];
+    }
+
+    const excludedNameNorm = excludeProductName ? excludeProductName.trim().toUpperCase() : '';
+    const hasExcludedId = excludeProductId !== null && excludeProductId !== undefined;
+
+    const filtered = (data || []).filter((item) => {
+        if (!item) return false;
+        if (hasExcludedId && String(item.producto_id) === String(excludeProductId)) return false;
+        if (excludedNameNorm && (item.nombre || '').trim().toUpperCase() === excludedNameNorm) return false;
+        return true;
+    });
+
+    const hasCategory = (item) => Boolean(item.categoria && item.categoria !== 'SIN_CATEGORIA' && item.categoria.trim() !== '');
+
+    filtered.sort((a, b) => {
+        const simDiff = (Number(b.similitud) || 0) - (Number(a.similitud) || 0);
+        if (Math.abs(simDiff) > 0.0001) return simDiff;
+        const catA = hasCategory(a) ? 1 : 0;
+        const catB = hasCategory(b) ? 1 : 0;
+        if (catA !== catB) return catB - catA;
+        return (a.nombre || '').localeCompare(b.nombre || '');
+    });
+
+    return filtered.slice(0, limit).map((item) => ({
+        producto_id: item.producto_id,
+        nombre: item.nombre,
+        categoria: item.categoria || null,
+        subcategoria: item.subcategoria || null,
+        ultimo_precio_venta: item.ultimo_precio_venta,
+        ultimo_costo_compra: item.ultimo_costo_compra,
+        stock_actual: item.stock_actual,
+        similitud: item.similitud
+    }));
+};
+
 export const clasificarProducto = async ({ producto_id, categoria, subcategoria, nombre }) => {
     if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo');
     

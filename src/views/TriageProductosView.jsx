@@ -15,12 +15,21 @@ import {
     CheckCircle2,
     MessageSquare,
     ChevronLeft,
-    ChevronRight
+    ChevronRight,
+    GitMerge
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
-import { useTriageProducts, useTriagePendingCount, invalidateProductos } from '../hooks/useData'
+import {
+    useTriageProducts,
+    useTriagePendingCount,
+    invalidateProductos,
+    invalidateVentas,
+    invalidateCompras,
+    invalidateReservas
+} from '../hooks/useData'
 import * as api from '../services/api'
 import ProductHistoryModal from '../components/ProductHistoryModal'
+import DuplicateTargetPicker from './triage/DuplicateTargetPicker'
 import {
     CATEGORIAS_LIST,
     SUBCATEGORIAS_BY_CATEGORIA,
@@ -49,31 +58,45 @@ const TriageProductCard = React.memo(({
     onSubcategoryChange,
     onSuggestSingle,
     onSaveSingle,
+    onToggleDuplicate,
+    onSelectDuplicateTarget,
+    onMergeSingle,
     onOpenHistory
 }) => {
     const currentCat = edit?.categoria !== undefined ? edit.categoria : (product.categoria || '')
     const currentSub = edit?.subcategoria !== undefined ? edit.subcategoria : (product.subcategoria || '')
     const isModified = !!edit?.isModified
     const isSaving = !!edit?.isSaving
+    const isDuplicate = !!edit?.isDuplicate
+    const duplicateTarget = edit?.duplicateTarget || null
+    const isReadyToMerge = isDuplicate && Boolean(duplicateTarget?.nombre)
     const availableSubs = SUBCATEGORIAS_BY_CATEGORIA[currentCat] || EMPTY_ARRAY
     const isUncategorized = !product.categoria || product.categoria === 'SIN_CATEGORIA' || product.categoria.trim() === ''
 
     return (
         <div
             className={`cv-auto p-4 rounded-2xl border transition-colors ${
-                isModified
-                    ? 'bg-slate-900/90 border-amber-500/30 shadow-lg shadow-amber-500/5 ring-1 ring-amber-500/20'
-                    : 'bg-slate-900/60 border-white/5 hover:border-white/10'
+                isDuplicate
+                    ? 'bg-slate-900/90 border-fuchsia-500/35 shadow-lg shadow-fuchsia-500/5 ring-1 ring-fuchsia-500/20'
+                    : isModified
+                        ? 'bg-slate-900/90 border-amber-500/30 shadow-lg shadow-amber-500/5 ring-1 ring-amber-500/20'
+                        : 'bg-slate-900/60 border-white/5 hover:border-white/10'
             }`}
         >
             <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
                 {/* Info de Producto y Precios */}
                 <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                         <span className="text-[10px] font-black text-slate-500 bg-slate-950/80 px-2 py-0.5 rounded-md border border-white/5">
                             #{product.producto_id}
                         </span>
-                        {edit?.aiSuggested && (
+                        {isDuplicate && (
+                            <span className="text-[10px] font-black text-fuchsia-300 bg-fuchsia-500/15 border border-fuchsia-500/25 px-2 py-0.5 rounded-md flex items-center gap-1">
+                                <GitMerge className="h-3 w-3" />
+                                Duplicado
+                            </span>
+                        )}
+                        {!isDuplicate && edit?.aiSuggested && (
                             <span className="text-[10px] font-black text-amber-300 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md flex items-center gap-1">
                                 <Sparkles className="h-3 w-3" />
                                 IA: {edit.regla || 'Inferido'}
@@ -101,46 +124,93 @@ const TriageProductCard = React.memo(({
                     </div>
                 </div>
 
-                {/* Selectores de Categoría y Subcategoría */}
+                {/* Controles: Nuevo vs Duplicado + Selectores / Buscador + Botones */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
-                    {/* Categoría Principal */}
-                    <div className="relative min-w-[200px]">
-                        <select
-                            aria-label={`Categoría para ${product.nombre}`}
-                            value={currentCat}
-                            onChange={(e) => onCategoryChange(product.producto_id, e.target.value)}
-                            className="w-full bg-slate-950 border border-white/15 text-white text-xs font-black rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer appearance-none pr-8"
+                    {/* Selector compacto Nuevo / Duplicado */}
+                    <div
+                        role="group"
+                        aria-label={`Modo para ${product.nombre}`}
+                        className="inline-flex items-center bg-slate-950 p-1 rounded-xl border border-white/10 shrink-0 self-start sm:self-center"
+                    >
+                        <button
+                            type="button"
+                            disabled={isSaving}
+                            aria-pressed={!isDuplicate}
+                            onClick={() => onToggleDuplicate(product.producto_id, false)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer disabled:opacity-50 ${
+                                !isDuplicate
+                                    ? 'bg-slate-800 text-white shadow-sm'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
                         >
-                            <option value="" disabled>Seleccionar Categoría</option>
-                            {CATEGORIAS_LIST.map(cat => (
-                                <option key={cat} value={cat}>{cat}</option>
-                            ))}
-                        </select>
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500 text-[10px]">
-                            ▼
-                        </div>
+                            Nuevo
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isSaving}
+                            aria-pressed={isDuplicate}
+                            onClick={() => onToggleDuplicate(product.producto_id, true)}
+                            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-black transition-colors cursor-pointer disabled:opacity-50 ${
+                                isDuplicate
+                                    ? 'bg-fuchsia-500/25 text-fuchsia-300 border border-fuchsia-500/30 shadow-sm'
+                                    : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                        >
+                            Duplicado
+                        </button>
                     </div>
 
-                    {/* Subcategoría */}
-                    <div className="relative min-w-[210px]">
-                        <select
-                            aria-label={`Subcategoría para ${product.nombre}`}
-                            value={currentSub}
-                            onChange={(e) => onSubcategoryChange(product.producto_id, e.target.value)}
-                            disabled={!currentCat || availableSubs.length === 0}
-                            className="w-full bg-slate-950 border border-white/15 text-slate-200 text-xs font-bold rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer disabled:opacity-40 appearance-none pr-8"
-                        >
-                            <option value="" disabled>Seleccionar Subcategoría</option>
-                            {availableSubs.map(sub => (
-                                <option key={sub} value={sub}>{sub}</option>
-                            ))}
-                        </select>
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500 text-[10px]">
-                            ▼
+                    {isDuplicate ? (
+                        <div className="flex-1 min-w-[260px] lg:w-[418px]">
+                            <DuplicateTargetPicker
+                                sourceProduct={product}
+                                selectedTarget={duplicateTarget}
+                                onSelectTarget={(target) => onSelectDuplicateTarget(product.producto_id, target)}
+                                disabled={isSaving}
+                            />
                         </div>
-                    </div>
+                    ) : (
+                        <>
+                            {/* Categoría Principal */}
+                            <div className="relative min-w-[200px]">
+                                <select
+                                    aria-label={`Categoría para ${product.nombre}`}
+                                    value={currentCat}
+                                    onChange={(e) => onCategoryChange(product.producto_id, e.target.value)}
+                                    className="w-full bg-slate-950 border border-white/15 text-white text-xs font-black rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer appearance-none pr-8"
+                                >
+                                    <option value="" disabled>Seleccionar Categoría</option>
+                                    {CATEGORIAS_LIST.map(cat => (
+                                        <option key={cat} value={cat}>{cat}</option>
+                                    ))}
+                                </select>
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500 text-[10px]">
+                                    ▼
+                                </div>
+                            </div>
 
-                    {/* Botones de Fila: Sugerir IA + Historial + Guardar */}
+                            {/* Subcategoría */}
+                            <div className="relative min-w-[210px]">
+                                <select
+                                    aria-label={`Subcategoría para ${product.nombre}`}
+                                    value={currentSub}
+                                    onChange={(e) => onSubcategoryChange(product.producto_id, e.target.value)}
+                                    disabled={!currentCat || availableSubs.length === 0}
+                                    className="w-full bg-slate-950 border border-white/15 text-slate-200 text-xs font-bold rounded-xl px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/50 cursor-pointer disabled:opacity-40 appearance-none pr-8"
+                                >
+                                    <option value="" disabled>Seleccionar Subcategoría</option>
+                                    {availableSubs.map(sub => (
+                                        <option key={sub} value={sub}>{sub}</option>
+                                    ))}
+                                </select>
+                                <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-500 text-[10px]">
+                                    ▼
+                                </div>
+                            </div>
+                        </>
+                    )}
+
+                    {/* Botones de Fila: Historial + (IA + Clasificar | Fusionar) */}
                     <div className="flex items-center gap-2">
                         <button
                             type="button"
@@ -152,34 +222,57 @@ const TriageProductCard = React.memo(({
                             <span className="hidden sm:inline">Mensajes</span>
                         </button>
 
-                        <button
-                            type="button"
-                            onClick={() => onSuggestSingle(product)}
-                            className="px-3 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-black transition-colors flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
-                            title="Sugerir categoría con IA"
-                        >
-                            <Zap className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">IA</span>
-                        </button>
+                        {isDuplicate ? (
+                            <button
+                                type="button"
+                                onClick={() => onMergeSingle(product, duplicateTarget)}
+                                disabled={isSaving || !isReadyToMerge}
+                                className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wide uppercase transition-colors flex items-center justify-center gap-1.5 shadow-lg active:scale-95 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                                    isReadyToMerge
+                                        ? 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white shadow-fuchsia-600/20'
+                                        : 'bg-slate-800 text-slate-300 border border-white/10'
+                                }`}
+                                title={isReadyToMerge ? `Fusionar con ${duplicateTarget.nombre}` : 'Seleccioná primero el producto existente'}
+                            >
+                                {isSaving ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <GitMerge className="h-3.5 w-3.5" />
+                                )}
+                                <span>Fusionar</span>
+                            </button>
+                        ) : (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => onSuggestSingle(product)}
+                                    className="px-3 py-2.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-black transition-colors flex items-center justify-center gap-1.5 active:scale-95 cursor-pointer"
+                                    title="Sugerir categoría con IA"
+                                >
+                                    <Zap className="h-3.5 w-3.5" />
+                                    <span className="hidden sm:inline">IA</span>
+                                </button>
 
-                        <button
-                            type="button"
-                            onClick={() => onSaveSingle(product, currentCat, currentSub)}
-                            disabled={isSaving || !currentCat}
-                            className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wide uppercase transition-colors flex items-center justify-center gap-1.5 shadow-lg active:scale-95 cursor-pointer ${
-                                isModified
-                                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
-                                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10'
-                            }`}
-                            title="Guardar y Clasificar"
-                        >
-                            {isSaving ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                                <Check className="h-3.5 w-3.5" />
-                            )}
-                            <span>Clasificar</span>
-                        </button>
+                                <button
+                                    type="button"
+                                    onClick={() => onSaveSingle(product, currentCat, currentSub)}
+                                    disabled={isSaving || !currentCat}
+                                    className={`px-4 py-2.5 rounded-xl text-xs font-black tracking-wide uppercase transition-colors flex items-center justify-center gap-1.5 shadow-lg active:scale-95 cursor-pointer ${
+                                        isModified
+                                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20'
+                                            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10'
+                                    }`}
+                                    title="Guardar y Clasificar"
+                                >
+                                    {isSaving ? (
+                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                        <Check className="h-3.5 w-3.5" />
+                                    )}
+                                    <span>Clasificar</span>
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
             </div>
@@ -273,29 +366,133 @@ export default function TriageProductosView() {
         })
     }, [])
 
-    // Auto-sugerir todas las filas visibles
+    // Handler para cambiar entre modo Nuevo y Duplicado
+    const handleToggleDuplicate = useCallback((productoId, isDup) => {
+        setLocalEdits(prev => {
+            const current = prev[productoId] || {}
+            return {
+                ...prev,
+                [productoId]: {
+                    ...current,
+                    isDuplicate: isDup,
+                    duplicateTarget: isDup ? (current.duplicateTarget || null) : null
+                }
+            }
+        })
+    }, [])
+
+    // Handler para elegir producto destino de fusión
+    const handleSelectDuplicateTarget = useCallback((productoId, targetProduct) => {
+        setLocalEdits(prev => ({
+            ...prev,
+            [productoId]: {
+                ...(prev[productoId] || {}),
+                isDuplicate: true,
+                duplicateTarget: targetProduct
+            }
+        }))
+    }, [])
+
+    // Auto-sugerir todas las filas visibles (omitiendo las marcadas como duplicado)
     const handleSuggestAll = useCallback(() => {
         if (!rawProducts || rawProducts.length === 0) return
 
+        let analyzedCount = 0
         setLocalEdits(prev => {
             const newEdits = { ...prev }
             rawProducts.forEach(prod => {
+                if (newEdits[prod.producto_id]?.isDuplicate) return
                 const suggestion = inferCategoryAndSubcategory(prod)
                 newEdits[prod.producto_id] = {
+                    ...(newEdits[prod.producto_id] || {}),
                     categoria: suggestion.categoria,
                     subcategoria: suggestion.subcategoria,
                     isModified: true,
                     aiSuggested: true,
                     confianza: suggestion.confianza,
-                    regla: suggestion.regla
+                    regla: suggestion.regla,
+                    isDuplicate: false,
+                    duplicateTarget: null
                 }
+                analyzedCount += 1
             })
             return newEdits
         })
-        toast.success(`⚡ Se analizaron y preclasificaron ${rawProducts.length} productos`, {
+
+        if (analyzedCount === 0) {
+            toast('Todos los productos visibles están marcados como duplicados', { icon: 'ℹ️' })
+            return
+        }
+        toast.success(`⚡ Se analizaron y preclasificaron ${analyzedCount} productos`, {
             duration: 4000
         })
     }, [rawProducts])
+
+    // Fusionar un producto marcado como duplicado dentro de otro existente
+    const handleMergeSingle = useCallback(async (product, targetProduct) => {
+        if (!targetProduct?.producto_id || !targetProduct?.nombre) {
+            toast.error('Seleccioná primero el producto existente con el que querés fusionar')
+            return
+        }
+        if (String(targetProduct.producto_id) === String(product.producto_id)) {
+            toast.error('No podés fusionar un producto consigo mismo')
+            return
+        }
+
+        const confirmed = window.confirm(
+            `¿Confirmás fusionar "${product.nombre}" (#${product.producto_id}) dentro de "${targetProduct.nombre}" (#${targetProduct.producto_id})?\n\nSe moverán sus ventas, compras, reservas y stock al producto destino, se guardará el sinónimo para el bot y se eliminará el duplicado.`
+        )
+        if (!confirmed) return
+
+        setLocalEdits(prev => ({
+            ...prev,
+            [product.producto_id]: {
+                ...(prev[product.producto_id] || {}),
+                isSaving: true
+            }
+        }))
+
+        try {
+            const result = await api.actualizarProducto({
+                producto_id: product.producto_id,
+                nombre: targetProduct.nombre,
+                ultimo_precio_venta: null,
+                ultimo_costo_compra: null,
+                stock_actual: null,
+                p_guardar_alias: true
+            })
+
+            if (!result?.success || result?.tipo_accion !== 'MERGE') {
+                throw new Error(result?.error || result?.mensaje || 'No se pudo completar la fusión')
+            }
+
+            toast.success(`"${product.nombre}" fusionado en "${targetProduct.nombre}" (+ sinónimo guardado)`, {
+                duration: 4000
+            })
+            setSessionClassifiedCount(c => c + 1)
+
+            setLocalEdits(prev => {
+                const next = { ...prev }
+                delete next[product.producto_id]
+                return next
+            })
+
+            mutateTriage()
+            invalidateProductos()
+            invalidateVentas()
+            invalidateCompras()
+            invalidateReservas()
+        } catch (error) {
+            toast.error(`Error al fusionar: ${error.message || 'Error desconocido'}`)
+            setLocalEdits(prev => ({
+                ...prev,
+                [product.producto_id]: {
+                    ...(prev[product.producto_id] || {}),
+                    isSaving: false
+                }
+            }))
+        }
+    }, [mutateTriage])
 
     // Guardar clasificación individual
     const handleSaveSingle = useCallback(async (product, currentCat, currentSub) => {
@@ -350,38 +547,132 @@ export default function TriageProductosView() {
         }
     }, [mutateTriage])
 
-    // Guardar todos los productos modificados en lote
-    const handleSaveAllModified = useCallback(async () => {
-        const modifiedItems = Object.entries(localEdits)
-            .filter(([_, edit]) => edit.isModified && edit.categoria && edit.categoria !== 'SIN_CATEGORIA')
-            .map(([producto_id, edit]) => ({
-                producto_id,
-                categoria: edit.categoria,
-                subcategoria: edit.subcategoria
-            }))
+    const rawProductsById = useMemo(() => {
+        const map = new Map()
+        ;(rawProducts || []).forEach((p) => {
+            map.set(String(p.producto_id), p)
+        })
+        return map
+    }, [rawProducts])
 
-        if (modifiedItems.length === 0) {
-            toast('No hay productos con clasificaciones pendientes de guardar', { icon: 'ℹ️' })
+    // Guardar todos los productos modificados en lote (clasificaciones + fusiones)
+    const handleSaveAllModified = useCallback(async () => {
+        const classificationItems = []
+        const mergeItems = []
+
+        Object.entries(localEdits).forEach(([producto_id, edit]) => {
+            if (edit?.isDuplicate) {
+                if (edit.duplicateTarget?.nombre && String(edit.duplicateTarget.producto_id) !== String(producto_id)) {
+                    const sourceProd = rawProductsById.get(String(producto_id))
+                    mergeItems.push({
+                        producto_id,
+                        sourceName: sourceProd?.nombre || `#${producto_id}`,
+                        targetId: edit.duplicateTarget.producto_id,
+                        targetName: edit.duplicateTarget.nombre
+                    })
+                }
+                return
+            }
+
+            if (edit?.isModified && edit.categoria && edit.categoria !== 'SIN_CATEGORIA') {
+                classificationItems.push({
+                    producto_id,
+                    categoria: edit.categoria,
+                    subcategoria: edit.subcategoria
+                })
+            }
+        })
+
+        if (classificationItems.length === 0 && mergeItems.length === 0) {
+            toast('No hay productos con clasificaciones o fusiones listas para guardar', { icon: 'ℹ️' })
             return
         }
 
-        const loadToast = toast.loading(`Guardando ${modifiedItems.length} clasificaciones...`)
+        if (mergeItems.length > 0) {
+            const previewLines = mergeItems
+                .slice(0, 10)
+                .map(item => `• ${item.sourceName} → ${item.targetName}`)
+            if (mergeItems.length > 10) {
+                previewLines.push(`...y ${mergeItems.length - 10} más`)
+            }
+            const confirmed = window.confirm(
+                `Se van a fusionar ${mergeItems.length} producto${mergeItems.length > 1 ? 's' : ''} duplicado${mergeItems.length > 1 ? 's' : ''}:\n\n${previewLines.join('\n')}\n\nSe moverán sus operaciones y stock al destino, se guardarán los sinónimos y se eliminarán los duplicados.${classificationItems.length > 0 ? ` Además se clasificarán ${classificationItems.length} productos.` : ''}\n\n¿Confirmás continuar?`
+            )
+            if (!confirmed) return
+        }
+
+        const totalPlanned = classificationItems.length + mergeItems.length
+        const loadToast = toast.loading(`Procesando ${totalPlanned} cambios...`)
         setIsBatchSaving(true)
 
-        try {
-            await api.clasificarProductosBatch(modifiedItems)
-            toast.success(`¡${modifiedItems.length} productos clasificados correctamente!`, { id: loadToast })
-            setSessionClassifiedCount(c => c + modifiedItems.length)
-            setLocalEdits({})
+        const succeededIds = new Set()
+        const failedMessages = []
+        let classifiedCount = 0
+        let mergedCount = 0
 
-            mutateTriage()
-            invalidateProductos()
-        } catch (error) {
-            toast.error(`Error en guardado masivo: ${error.message}`, { id: loadToast })
+        try {
+            if (classificationItems.length > 0) {
+                try {
+                    await api.clasificarProductosBatch(classificationItems)
+                    classificationItems.forEach((item) => succeededIds.add(String(item.producto_id)))
+                    classifiedCount = classificationItems.length
+                } catch (err) {
+                    failedMessages.push(`Clasificación masiva: ${err.message || 'Error desconocido'}`)
+                }
+            }
+
+            for (const item of mergeItems) {
+                try {
+                    const result = await api.actualizarProducto({
+                        producto_id: item.producto_id,
+                        nombre: item.targetName,
+                        ultimo_precio_venta: null,
+                        ultimo_costo_compra: null,
+                        stock_actual: null,
+                        p_guardar_alias: true
+                    })
+                    if (!result?.success || result?.tipo_accion !== 'MERGE') {
+                        throw new Error(result?.error || result?.mensaje || 'No se pudo fusionar')
+                    }
+                    succeededIds.add(String(item.producto_id))
+                    mergedCount += 1
+                } catch (err) {
+                    failedMessages.push(`${item.sourceName}: ${err.message || 'Error desconocido'}`)
+                }
+            }
+
+            if (succeededIds.size > 0) {
+                setLocalEdits(prev => {
+                    const next = { ...prev }
+                    succeededIds.forEach((id) => {
+                        delete next[id]
+                    })
+                    return next
+                })
+                setSessionClassifiedCount(c => c + classifiedCount + mergedCount)
+
+                mutateTriage()
+                invalidateProductos()
+                if (mergedCount > 0) {
+                    invalidateVentas()
+                    invalidateCompras()
+                    invalidateReservas()
+                }
+            }
+
+            if (failedMessages.length === 0) {
+                const parts = []
+                if (classifiedCount > 0) parts.push(`${classifiedCount} clasificado${classifiedCount > 1 ? 's' : ''}`)
+                if (mergedCount > 0) parts.push(`${mergedCount} fusionado${mergedCount > 1 ? 's' : ''}`)
+                toast.success(`¡Listo! ${parts.join(' y ')} correctamente.`, { id: loadToast, duration: 4000 })
+            } else {
+                const partial = succeededIds.size > 0 ? `Se procesaron ${succeededIds.size}, pero fallaron ${failedMessages.length}. ` : ''
+                toast.error(`${partial}${failedMessages[0]}`, { id: loadToast, duration: 5000 })
+            }
         } finally {
             setIsBatchSaving(false)
         }
-    }, [localEdits, mutateTriage])
+    }, [localEdits, rawProductsById, mutateTriage])
 
     // Filtro de productos en memoria para búsqueda y categoría
     const filteredProducts = useMemo(() => {
@@ -410,9 +701,13 @@ export default function TriageProductosView() {
         return filteredProducts.slice(start, start + PAGE_SIZE)
     }, [filteredProducts, currentPage])
 
-    // Cantidad total de modificados pendientes de guardar
+    // Cantidad total de modificados (clasificaciones válidas + fusiones listas) pendientes de guardar
     const totalModifiedCount = useMemo(() => {
-        return Object.values(localEdits).filter(e => e.isModified).length
+        return Object.values(localEdits).filter((e) => {
+            if (!e) return false
+            if (e.isDuplicate) return Boolean(e.duplicateTarget?.nombre)
+            return Boolean(e.isModified && e.categoria && e.categoria !== 'SIN_CATEGORIA')
+        }).length
     }, [localEdits])
 
     const handleCloseHistoryModal = useCallback(() => setHistoryModalProduct(null), [])
@@ -640,6 +935,9 @@ export default function TriageProductosView() {
                                     onSubcategoryChange={handleSubcategoryChange}
                                     onSuggestSingle={handleSuggestSingle}
                                     onSaveSingle={handleSaveSingle}
+                                    onToggleDuplicate={handleToggleDuplicate}
+                                    onSelectDuplicateTarget={handleSelectDuplicateTarget}
+                                    onMergeSingle={handleMergeSingle}
                                     onOpenHistory={setHistoryModalProduct}
                                 />
                             ))}
