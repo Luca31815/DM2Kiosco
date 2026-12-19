@@ -20,6 +20,7 @@ import { useSWRConfig } from 'swr'
 import ProductAutocomplete from '../components/ProductAutocomplete'
 import { toast } from 'react-hot-toast'
 import { supabase } from '../lib/supabase'
+import CompraFacturas from '../components/CompraFacturas'
 
 const dateFormatter = new Intl.DateTimeFormat('es-AR', {
     day: '2-digit',
@@ -192,6 +193,8 @@ const ExpandedRow = ({ row, onEditPurchase }) => {
                     )}
                 </div>
             </div>
+
+            <CompraFacturas key={row.compra_id} compraId={row.compra_id} />
 
             <div className="flex flex-col lg:flex-row gap-8">
                 {/* Product Details Section */}
