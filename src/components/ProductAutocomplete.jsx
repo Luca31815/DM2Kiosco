@@ -25,7 +25,7 @@ const ProductAutocomplete = ({ value, onChange, placeholder = 'Buscar producto..
     useEffect(() => {
         let isMounted = true
         const fetchSuggestions = async () => {
-            if (!showSuggestions || !debouncedQuery || debouncedQuery.trim().length < 2) {
+            if (inputValue !== debouncedQuery || !showSuggestions || !debouncedQuery || debouncedQuery.trim().length < 2) {
                 if (isMounted) {
                     setSuggestions([])
                     setLoading(false)
@@ -45,7 +45,7 @@ const ProductAutocomplete = ({ value, onChange, placeholder = 'Buscar producto..
 
         fetchSuggestions()
         return () => { isMounted = false }
-    }, [debouncedQuery, showSuggestions])
+    }, [debouncedQuery, showSuggestions, inputValue])
 
     // Update position for portal
     const updatePosition = useCallback(() => {
@@ -110,7 +110,7 @@ const ProductAutocomplete = ({ value, onChange, placeholder = 'Buscar producto..
         updatePosition()
     }
 
-    const suggestionsMenu = showSuggestions && inputValue.length > 0 && suggestions.length > 0 && (
+    const suggestionsMenu = inputValue === debouncedQuery && showSuggestions && inputValue.length > 0 && suggestions.length > 0 && (
         <ul
             ref={menuRef}
             className="fixed z-[9999] bg-gray-800 border border-gray-700 rounded shadow-2xl max-h-60 overflow-y-auto divide-y divide-gray-700 scrollbar-thin scrollbar-thumb-gray-600"

@@ -1,3 +1,4 @@
+import { revisarProductos } from './revisarProductos.mjs'
 import { supabase } from '../lib/supabase'
 import { CATEGORIAS_LIST, SUBCATEGORIAS_BY_CATEGORIA } from '../utils/familiasCatalog'
 
@@ -316,18 +317,30 @@ export const getAuditLogs = (options) => fetchTableData('vista_auditoria_recient
 
 export const corregirOperacion = async (data) => {
     if (isDemo()) throw new Error('Acción deshabilitada en el modo Demo');
-    const { data: result, error } = await supabase.rpc('corregir_operacion_v20', { p_input: data })
+    data = await revisarProductos(data, async nombre => {
+        const pattern = nombre.replace(/[\\%_]/g, c => '\\' + c).replace(/\s+/g, '%')
+        const [similar, exact] = await Promise.all([
+            buscarProductosSimilares(nombre, true),
+            supabase.from('productos_base').select('producto_id,nombre').ilike('nombre', pattern)
+        ])
+        if (exact.error || !Array.isArray(exact.data)) throw new Error('No se pudo verificar el nombre en el catálogo.')
+        const normalize = s => s.trim().replace(/\s+/g, ' ').toUpperCase()
+        const direct = exact.data.filter(r => normalize(r.nombre) === normalize(nombre))
+        return [...direct, ...similar.filter(r => normalize(r.nombre) !== normalize(nombre))]
+    })
+    const { data: result, error } = await supabase.rpc('corregir_operacion_v20', { p_input: { ...data, solo_operacion: true } })
     if (error) {
-        console.error('Error calling corregir_operacion_v19:', error)
+        console.error('Error calling corregir_operacion_v20:', error)
         throw error
     }
     return result
 }
 
-export const buscarProductosSimilares = async (query) => {
+export const buscarProductosSimilares = async (query, strict = false) => {
     if (isDemo()) return []
     const { data, error } = await supabase.rpc('fn_buscar_productos_similares', { p_search: query })
     if (error) {
+        if (strict) throw new Error('No se pudo verificar el catálogo. Volvé a intentar.')
         console.error('Error calling fn_buscar_productos_similares:', error)
         return []
     }
